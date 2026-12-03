@@ -9,7 +9,6 @@ TEST_DIR = test
 
 TEST_DB_DIR = $(TEST_DIR)/test_db_files
 
-# --- System sources ---
 SRCS = $(wildcard $(SRC_DIR)/*.cpp)
 MAIN_SRC = $(SRC_DIR)/main.cpp
 LIB_SRCS = $(filter-out $(MAIN_SRC),$(SRCS))
@@ -54,7 +53,7 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 # --- Build each test cpp into its own executable (linking with system library objects only) ---
 $(BIN_DIR)/%: $(TEST_DIR)/%.cpp $(LIB_OBJS)
 	@mkdir -p $(BIN_DIR) $(TEST_DB_DIR)
-	$(CXX) $(CXXFLAGS) $(DEPFLAGS) $^ -o $@
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) $< $(LIB_OBJS) -o $@
 
 # --- Clean ---
 clean:

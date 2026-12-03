@@ -1,5 +1,4 @@
 #include <simpledb.hh>
-#include <assert.h>
 
 std::string path = "test/test_db_files/test_disk.txt";
 

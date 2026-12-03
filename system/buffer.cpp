@@ -275,7 +275,7 @@ BufferStatus Buffer::pinPage(Key key, Page **outPage) {
         return BufferStatus::OK;
     }
 
-    /* Validate before evicting anything for a page that doesn't exist */
+    // Validate requested page
     BufferStatus check = this->checkPageId(key.pageid);
     if (check != BufferStatus::OK) { return check; }
 
@@ -365,12 +365,12 @@ BufferStatus Buffer::flush() {
     return BufferStatus::OK;
 }
 
-BufferStatus Buffer::checkPageId(int32 pageid) {
-    DiskStatus check = disk.checkPageId(pageid);
-    if (check == DiskStatus::InvalidPage) { return BufferStatus::InvalidPage; }
-    if (check != DiskStatus::OK) { return BufferStatus::IOError; }
 
-    return BufferStatus::OK;
+BufferStatus Buffer::checkPageId(pid pageid) {
+    DiskStatus ds = disk.checkPageId(pageid);
+    if (ds == DiskStatus::OK) { return BufferStatus::OK; }
+    if (ds == DiskStatus::InvalidPage) { return BufferStatus::InvalidPage; }
+    return BufferStatus::IOError;
 }
 
 void Buffer::dump() {

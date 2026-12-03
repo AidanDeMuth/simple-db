@@ -3,7 +3,7 @@
 /* Compute in 64 bits so that a page offset is always guaranteed
  * to not overflow
  */
-static off_t pageOffset(int32 pageid) {
+static off_t pageOffset(pid pageid) {
     return ((off_t) pageid) * PAGE_SIZE;
 }
 
@@ -24,7 +24,7 @@ Disk::~Disk() {
  * A page is valid if the DB is open and the page exists in the file. New
  * pages must be created with allocatePage() before they can be read or written
  */
-DiskStatus Disk::checkPageId(int32 pageid) {
+DiskStatus Disk::checkPageId(pid pageid) {
     if (!this->isOpen) { return DiskStatus::FileNotOpen; }
     if (pageid < 0 || pageid >= this->numPages) { return DiskStatus::InvalidPage; }
 
@@ -36,7 +36,7 @@ DiskStatus Disk::checkPageId(int32 pageid) {
  *
  * Only way to change the size of the file
  */
-DiskStatus Disk::allocatePage(int32 *outId) {
+DiskStatus Disk::allocatePage(pid *outId) {
     if (!this->isOpen) { return DiskStatus::FileNotOpen; }
 
     // Default a page, set it right at the end of the file
@@ -122,7 +122,7 @@ DiskStatus Disk::deleteDB() {
     return DiskStatus::OK;
 }
 
-DiskStatus Disk::readPage(int32 pageid, byte *buf) {
+DiskStatus Disk::readPage(pid pageid, byte *buf) {
     DiskStatus check = this->checkPageId(pageid);
     if (check != DiskStatus::OK) { return check; }
 
@@ -145,7 +145,7 @@ DiskStatus Disk::readPage(int32 pageid, byte *buf) {
  * is given. We should verify that the pageid is within the number of pages 
  * managed by the database.
  */
-DiskStatus Disk::writePage(int32 pageid, byte *buf) {
+DiskStatus Disk::writePage(pid pageid, byte *buf) {
     DiskStatus check = this->checkPageId(pageid);
     if (check != DiskStatus::OK) { return check; }
 

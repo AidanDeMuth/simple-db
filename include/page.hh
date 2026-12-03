@@ -3,6 +3,8 @@
 #include <typedefs.hh>
 
 #include <cstdio>
+#include <cstring>
+#include <cstdlib>
 
 /* Globally defined page size in bytes */
 constexpr int16 PAGE_SIZE = 4096;
@@ -20,7 +22,7 @@ struct Header {
     int32 nextPage;
     int16 pageType;
     int16 freePtr;
-    int16 freeSpace;
+    int16 slotCount;
 };
 #pragma pack()
 
@@ -38,7 +40,9 @@ constexpr int16 LOC_FREE_SPACE = 16;
 constexpr int16 P_NULL = -1;
 constexpr int16 P_HEADER = 1;
 constexpr int16 P_SPACEMAP = 2;
+constexpr int16 P_HEAP = 3;
 
+/* Everything big endian */
 class Page {
 public:
     byte data[PAGE_SIZE];
@@ -48,6 +52,9 @@ public:
 
     /* Access the buffer */
     byte *getData();
+
+    /* Error handling */
+    void checkBounds(int16 loc, int16 len);
 
     /* Header Metadata, not super useful, just cleaner than raw accesses in the buffer */
     Header readHeader();
@@ -60,21 +67,24 @@ public:
     byte readByte(int16 loc);
     int16 readInt16(int16 loc);
     int32 readInt32(int16 loc);
+    void writeBytes(const byte *buf, int16 offset, int16 len);
+    void readBytes(byte *buf, int16 offset, int16 len);
+    void moveBytes(int16 destLoc, int16 startLoc, int16 len);
 
     /* Table Metadata */
-    void writePageID(int32 val);
-    void writePrevID(int32 val);
-    void writeNextID(int32 val);
+    void writePageID(pid val);
+    void writePrevID(pid val);
+    void writeNextID(pid val);
     void writePageType(int16 val);
     void writeFreePtr(int16 val);
-    void writeFreeSpace(int16 val);
+    void writeSlotCount(int16 val);
 
-    int32 readPageID();
-    int32 readPrevID();
-    int32 readNextID();
+    pid readPageID();
+    pid readPrevID();
+    pid readNextID();
     int16 readPageType();
     int16 readFreePtr();
-    int16 readFreeSpace();
+    int16 readSlotCount();
     
     void dump();
 };

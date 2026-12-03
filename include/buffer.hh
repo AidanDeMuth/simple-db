@@ -25,9 +25,9 @@ enum class BufferStatus {
  * for hashing and comparing.
  */
 struct Key {
-    int32 pageid;
+    pid pageid;
 
-    Key(int32 pid = -1) : pageid(pid) {}
+    Key(pid pageid = -1) : pageid(pageid) {}
 
     bool equals(Key other) {
         return pageid == other.pageid;
@@ -172,7 +172,7 @@ public:
     BufferStatus unpinPage(Key key);
     BufferStatus flush();
     
-    BufferStatus checkPageId(int32 pageid);
+    BufferStatus checkPageId(pid pageid);
 
     void dump();
 };

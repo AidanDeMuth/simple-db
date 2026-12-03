@@ -81,38 +81,36 @@ void testPins() {
         assert(disk->writePage(i, page->getData()) == DiskStatus::OK);
     }
 
-    {
-        Buffer buffer = Buffer(3, *disk);
-        Page *myPage;
-        assert(buffer.pinPage(0, &myPage) == BufferStatus::OK);
-        assert(myPage->readByte(5) == 'A');
-        assert(buffer.pinPage(1, &myPage) == BufferStatus::OK);
-        assert(myPage->readByte(5) == 'A');
-        assert(buffer.pinPage(2, &myPage) == BufferStatus::OK);
-        assert(buffer.pinPage(2, &myPage) == BufferStatus::OK);
-        assert(myPage->readByte(5) == 'A');
+    Buffer buffer = Buffer(3, *disk);
+    Page *myPage;
+    assert(buffer.pinPage(0, &myPage) == BufferStatus::OK);
+    assert(myPage->readByte(5) == 'A');
+    assert(buffer.pinPage(1, &myPage) == BufferStatus::OK);
+    assert(myPage->readByte(5) == 'A');
+    assert(buffer.pinPage(2, &myPage) == BufferStatus::OK);
+    assert(buffer.pinPage(2, &myPage) == BufferStatus::OK);
+    assert(myPage->readByte(5) == 'A');
 
-        struct stat st;
-        assert(stat(disk->filePath.c_str(), &st) != -1);
-        assert(st.st_size == (PAGE_SIZE * 4));
+    struct stat st;
+    assert(stat(disk->filePath.c_str(), &st) != -1);
+    assert(st.st_size == (PAGE_SIZE * 4));
 
-        assert(buffer.pinPage(3, &myPage) == BufferStatus::AllPinned);
-        assert(myPage->readByte(5) == 'A');
+    assert(buffer.pinPage(3, &myPage) == BufferStatus::AllPinned);
+    assert(myPage->readByte(5) == 'A');
 
-        assert(buffer.unpinPage(0) == BufferStatus::OK);
+    assert(buffer.unpinPage(0) == BufferStatus::OK);
 
-        assert(buffer.pinPage(3, &myPage) == BufferStatus::OK);
-        assert(myPage->readByte(5) == 'A');
+    assert(buffer.pinPage(3, &myPage) == BufferStatus::OK);
+    assert(myPage->readByte(5) == 'A');
 
-        assert(buffer.unpinPage(1) == BufferStatus::OK);
-        assert(buffer.unpinPage(2) == BufferStatus::OK);
-        assert(buffer.unpinPage(2) == BufferStatus::OK);
-        assert(buffer.unpinPage(3) == BufferStatus::OK);
+    assert(buffer.unpinPage(1) == BufferStatus::OK);
+    assert(buffer.unpinPage(2) == BufferStatus::OK);
+    assert(buffer.unpinPage(2) == BufferStatus::OK);
+    assert(buffer.unpinPage(3) == BufferStatus::OK);
 
-        /* Everything is unpinned now, one more is an error and changes nothing */
-        assert(buffer.unpinPage(3) == BufferStatus::NegativePins);
-        assert(buffer.cache.get(Key(3))->pinCount == 0);
-    } /* ~Buffer() runs here, before the disk it references goes away */
+    /* Everything is unpinned now, one more is an error and changes nothing */
+    assert(buffer.unpinPage(3) == BufferStatus::NegativePins);
+    assert(buffer.cache.get(Key(3))->pinCount == 0);
 
     delete page;
     disk->closeDB();
@@ -137,20 +135,18 @@ void testBufferFrees() {
         assert(disk->writePage(i, page->getData()) == DiskStatus::OK);
     }
 
-    {
-        Buffer buffer = Buffer(3, *disk);
-        Page *myPage;
+    Buffer buffer = Buffer(3, *disk);
+    Page *myPage;
 
-        /* Pages 0 and 1 get removed, 2-4 are left in the cache */
-        for (int i = 0; i < 5; i++) {
-            assert(buffer.pinPage(i, &myPage) == BufferStatus::OK);
-            assert(buffer.unpinPage(i) == BufferStatus::OK);
-        }
-        assert(buffer.cache.size == 3);
+    /* Pages 0 and 1 get removed, 2-4 are left in the cache */
+    for (int i = 0; i < 5; i++) {
+        assert(buffer.pinPage(i, &myPage) == BufferStatus::OK);
+        assert(buffer.unpinPage(i) == BufferStatus::OK);
+    }
+    assert(buffer.cache.size == 3);
 
-        /* Leave one pinned too, the destructor should still free it */
-        assert(buffer.pinPage(4, &myPage) == BufferStatus::OK);
-    } // buffer is removed
+    /* Leave one pinned too, the destructor should still free it */
+    assert(buffer.pinPage(4, &myPage) == BufferStatus::OK);
 
     delete page;
     disk->closeDB();

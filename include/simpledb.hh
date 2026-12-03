@@ -1,11 +1,10 @@
 #pragma once
 #undef NDEBUG 
 
+#include <disk.hh>
 #include <page.hh>
 #include <buffer.hh>
-#include <disk.hh>
 #include <heapPage.hh>
-#include <heapScan.hh>
 
 #include <check.hh>
 #include <testHelper.hh>

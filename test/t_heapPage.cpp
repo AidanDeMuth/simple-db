@@ -175,8 +175,8 @@ void testReadRecord() {
 
     // Ask for invalid slots, greater than slot or negative
     byte buf[256] = {0};
-    assert(hp.readRecord(1, buf, 256, out) == HeapPageStatus::InvalidSlot);
-    assert(hp.readRecord(-1, buf, 256, out) == HeapPageStatus::InvalidSlot);
+    assert(hp.readRecord(1, buf, 256, out).is(Status::Code::InvalidSlot));
+    assert(hp.readRecord(-1, buf, 256, out).is(Status::Code::InvalidSlot));
 
     // Dead slot read
     hp.writeSlot(0, w0);
@@ -186,16 +186,16 @@ void testReadRecord() {
     p.writeFreePtr(HEADER_SIZE + 45);
 
     hp.markDead(1);
-    assert(hp.readRecord(1, buf, 256, out) == HeapPageStatus::EmptySlot);
+    assert(hp.readRecord(1, buf, 256, out).is(Status::Code::EmptySlot));
 
     // Buffer too small case, still assigns out length
     byte small[1] = {0};
-    assert(hp.readRecord(0, small, 1, out) == HeapPageStatus::BufferTooSmall);
+    assert(hp.readRecord(0, small, 1, out).is(Status::Code::BufferTooSmall));
     assert(out == 10);
 
     // Enough space, now copies into buffer
     byte enough[256] = {0};
-    assert(hp.readRecord(0, enough, 256, out) == HeapPageStatus::OK);
+    assert(hp.readRecord(0, enough, 256, out).ok());
     assert(out == 10);
     assert(!memcmp(enough, p.data + HEADER_SIZE, 10));
 }
@@ -210,6 +210,8 @@ void testInsert() {
     Page p;
     HeapPage hp(&p);
     hp.init(0);
+    printf("HEADER_SIZE=%d LOC_FREE_PTR=%d LOC_SLOT_COUNT=%d freePtr=%d slots=%d\n",
+       HEADER_SIZE, LOC_FREE_PTR, LOC_SLOT_COUNT, p.readFreePtr(), p.readSlotCount());
 
     // Static Error Checks
     byte err[256] = {0};
@@ -221,28 +223,28 @@ void testInsert() {
 
     // Single insertion test
     int16 slot;
-    assert(hp.insertRecord(rec1, strlen((const char *) rec1), slot) == HeapPageStatus::OK);
+    assert(hp.insertRecord(rec1, strlen((const char *) rec1), slot).ok());
 
     assert(p.readFreePtr() == HEADER_SIZE + len);
     assert(hp.getFreeSpace() == PAGE_SIZE - HEADER_SIZE - len - SLOT_SIZE);
     assert(p.readSlotCount() == 1);
 
     // One more
-    assert(hp.insertRecord(rec1, strlen((const char *) rec2), slot) == HeapPageStatus::OK);
+    assert(hp.insertRecord(rec1, strlen((const char *) rec2), slot).ok());
 
     assert(p.readFreePtr() == HEADER_SIZE + (len * 2));
     assert(hp.getFreeSpace() == PAGE_SIZE - HEADER_SIZE - 2 * (len + SLOT_SIZE));
     assert(p.readSlotCount() == 2);
 
     // Too Large
-    assert(hp.insertRecord(rec1, 10000, slot) == HeapPageStatus::TooLarge);
+    assert(hp.insertRecord(rec1, 10000, slot).is(Status::Code::TooLarge));
 
     // No space - try to insert a record 1 slot too big
     int16 tooBig = PAGE_SIZE - HEADER_SIZE - (2 * len) - (SLOT_SIZE * (p.readSlotCount() + 1)) + 1;
-    assert(hp.insertRecord(rec2, tooBig, slot) == HeapPageStatus::NoSpace);
+    assert(hp.insertRecord(rec2, tooBig, slot).is(Status::Code::NoSpace));
 
     // Add another, delete middle, create space with compact, then insert the one that doesn't fit
-    assert(hp.insertRecord(rec3, strlen((const char *) rec3), slot) == HeapPageStatus::OK);
+    assert(hp.insertRecord(rec3, strlen((const char *) rec3), slot).ok());
     assert(p.readFreePtr() == HEADER_SIZE + (len * 3));
     assert(hp.getFreeSpace() == PAGE_SIZE - HEADER_SIZE - 3 * (len + SLOT_SIZE));
     assert(p.readSlotCount() == 3);
@@ -251,7 +253,7 @@ void testInsert() {
     int16 needsCompact = PAGE_SIZE - HEADER_SIZE - (2 * len) - (SLOT_SIZE * (p.readSlotCount() + 1));
 
     byte big[PAGE_SIZE] = {0};
-    assert(hp.insertRecord(big, needsCompact, slot) == HeapPageStatus::OK);
+    assert(hp.insertRecord(big, needsCompact, slot).ok());
     assert(slot == 3);
     assert(hp.getFreeSpace() == 0);
     assert(p.readFreePtr() == HEADER_SIZE + (2 * len) + needsCompact);
@@ -263,11 +265,11 @@ void testDeleteRecord() {
     HeapPage errHp(&errPage);
     // Invalid Slot
     errPage.writeSlotCount(5);
-    assert(errHp.deleteRecord(-1) == HeapPageStatus::InvalidSlot);
-    assert(errHp.deleteRecord(5) == HeapPageStatus::InvalidSlot);
+    assert(errHp.deleteRecord(-1).is(Status::Code::InvalidSlot));
+    assert(errHp.deleteRecord(5).is(Status::Code::InvalidSlot));
     // Empty Slot
     errHp.markDead(2);
-    assert(errHp.deleteRecord(2) == HeapPageStatus::EmptySlot);
+    assert(errHp.deleteRecord(2).is(Status::Code::EmptySlot));
 
     /* Test Delete a middle, then chain remove from end cap */
     Page p;
@@ -278,16 +280,16 @@ void testDeleteRecord() {
     hp.insertRecord((const byte *) "fghij67890", 10, s); // 1
     hp.insertRecord((const byte *) "acegi13579", 10, s); // 2
 
-    assert(hp.deleteRecord(1) == HeapPageStatus::OK);
+    assert(hp.deleteRecord(1).ok());
     assert(p.readSlotCount() == 3); // middle removal, no change
-    assert(hp.deleteRecord(0) == HeapPageStatus::OK);
+    assert(hp.deleteRecord(0).ok());
     assert(p.readSlotCount() == 3); // first removal, no change
     // kill 2, should chain to zero and free all slot
-    assert(hp.deleteRecord(2) == HeapPageStatus::OK);
+    assert(hp.deleteRecord(2).ok());
     assert(p.readSlotCount() == 0);
 
     //idempotent
-    assert(hp.deleteRecord(2) == HeapPageStatus::InvalidSlot);
+    assert(hp.deleteRecord(2).is(Status::Code::InvalidSlot));
 }
 
 void testUpdateRecord() {
@@ -303,12 +305,12 @@ void testUpdateRecord() {
     HeapPage hp(&p);
     hp.init(0);
     int16 s;
-    assert(hp.insertRecord((const byte *) "abcde12345", 10, s) == HeapPageStatus::OK); // 0
-    assert(hp.insertRecord((const byte *) "fghij67890", 10, s) == HeapPageStatus::OK); // 1
-    assert(hp.insertRecord((const byte *) "acegi13579", 10, s) == HeapPageStatus::OK); // 2
+    assert(hp.insertRecord((const byte *) "abcde12345", 10, s).ok()); // 0
+    assert(hp.insertRecord((const byte *) "fghij67890", 10, s).ok()); // 1
+    assert(hp.insertRecord((const byte *) "acegi13579", 10, s).ok()); // 2
 
     // Update in place equal
-    assert(hp.updateRecord(0, (const byte *) "aaaaabbbbb", 10) == HeapPageStatus::OK);
+    assert(hp.updateRecord(0, (const byte *) "aaaaabbbbb", 10).ok());
     byte res[10] = {0};
     int16 rec1;
     hp.readRecord(0, res, 10, rec1);
@@ -334,7 +336,7 @@ void testUpdateRecord() {
     // Update direct space - Slot 0 changes from 10 to 20
     // and is forced to insert at freePtr, no compaction needed.
     const byte *grown = (const byte *) "AAAAAAAAAABBBBBBBBBB";
-    assert(hp.updateRecord(0, grown, 20) == HeapPageStatus::OK);
+    assert(hp.updateRecord(0, grown, 20).ok());
 
     assert(hp.readSlot(0).offset == HEADER_SIZE + 30);
     assert(hp.readSlot(0).length == 20);
@@ -343,7 +345,7 @@ void testUpdateRecord() {
 
     byte res20[20] = {0};
     int16 len20;
-    assert(hp.readRecord(0, res20, 20, len20) == HeapPageStatus::OK);
+    assert(hp.readRecord(0, res20, 20, len20).ok());
     assert(len20 == 20 && !memcmp(res20, grown, 20));
 
     // others are untouched
@@ -361,14 +363,14 @@ void testUpdateRecord() {
     memset(big, 'Z', sizeof(big));
 
     // one too many
-    assert(hp.updateRecord(2, big, maxLen + 1) == HeapPageStatus::NoSpace);
+    assert(hp.updateRecord(2, big, maxLen + 1).is(Status::Code::NoSpace));
     byte res10[10] = {0};
     int16 len10;
-    assert(hp.readRecord(2, res10, 10, len10) == HeapPageStatus::OK);
+    assert(hp.readRecord(2, res10, 10, len10).ok());
     assert(len10 == 10 && !memcmp(res10, "acegi13579", 10));
 
     // exactly max
-    assert(hp.updateRecord(2, big, maxLen) == HeapPageStatus::OK);
+    assert(hp.updateRecord(2, big, maxLen).ok());
 
     // compaction
     assert(hp.readSlot(1).offset == HEADER_SIZE);
@@ -381,15 +383,15 @@ void testUpdateRecord() {
     // records are correct
     byte bigOut[PAGE_SIZE];
     int16 bigLen;
-    assert(hp.readRecord(2, bigOut, PAGE_SIZE, bigLen) == HeapPageStatus::OK);
+    assert(hp.readRecord(2, bigOut, PAGE_SIZE, bigLen).ok());
     assert(bigLen == maxLen && !memcmp(bigOut, big, maxLen));
 
-    assert(hp.readRecord(0, res20, 20, len20) == HeapPageStatus::OK);
+    assert(hp.readRecord(0, res20, 20, len20).ok());
     assert(!memcmp(res20, grown, 20));
 
     byte res8[8] = {0};
     int16 len8;
-    assert(hp.readRecord(1, res8, 8, len8) == HeapPageStatus::OK);
+    assert(hp.readRecord(1, res8, 8, len8).ok());
     assert(len8 == 8 && !memcmp(res8, "12345678", 8));
 }
 

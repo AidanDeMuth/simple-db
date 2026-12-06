@@ -8,17 +8,6 @@
 constexpr int32 HT_SIZE = 100;
 constexpr int32 HT_MODULO = 100;
 
-/* Error codes for the Buffer - Useful, given there are many reasons for failure */
-enum class BufferStatus {
-    OK,
-    IOError,
-    NegativePins,
-    NotFound,
-    AllPinned,
-    InvalidState,
-    InvalidPage
-};
-
 /* Key
  *
  * The key struct is a grouping of unique identifiers for a frame. Provides functionality
@@ -167,12 +156,12 @@ public:
     Buffer(int32 capacity, Disk &disk);
     ~Buffer();
 
-    BufferStatus pinPage(Key key, Page **outPage);
+    Status pinPage(Key key, Page **outPage);
     void markDirty(Key key);
-    BufferStatus unpinPage(Key key);
-    BufferStatus flush();
+    Status unpinPage(Key key);
+    Status flush();
     
-    BufferStatus checkPageId(pid pageid);
+    Status checkPageId(pid pageid);
 
     void dump();
 };

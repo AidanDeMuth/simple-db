@@ -98,16 +98,18 @@ void Page::writePageID(pid val) { writeInt32(LOC_PAGE_ID, val); }
 void Page::writePrevID(pid val) { writeInt32(LOC_PREV_PAGE, val); }
 void Page::writeNextID(pid val) { writeInt32(LOC_NEXT_PAGE, val); }
 void Page::writePageType(int16 val) { writeInt16(LOC_PAGE_TYPE, val); }
+void Page::writeTableId(tid val) { writeInt32(LOC_TABLE_ID, val); }
 void Page::writeFreePtr(int16 val) { writeInt16(LOC_FREE_PTR, val); }
-void Page::writeSlotCount(int16 val) { writeInt16(LOC_FREE_SPACE, val); }
+void Page::writeSlotCount(int16 val) { writeInt16(LOC_SLOT_COUNT, val); }
 
 /* TABLE METADATA READS */
 pid Page::readPageID() { return readInt32(LOC_PAGE_ID); };
 pid Page::readPrevID() { return readInt32(LOC_PREV_PAGE); };
 pid Page::readNextID() { return readInt32(LOC_NEXT_PAGE); };
 int16 Page::readPageType() { return readInt16(LOC_PAGE_TYPE); };
+tid Page::readTableId() { return readInt32(LOC_TABLE_ID); };
 int16 Page::readFreePtr() { return readInt16(LOC_FREE_PTR); };
-int16 Page::readSlotCount() { return readInt16(LOC_FREE_SPACE); };
+int16 Page::readSlotCount() { return readInt16(LOC_SLOT_COUNT); };
 
 /* Dump a 32 byte wide map of the page for debugging */
 void Page::dump() {

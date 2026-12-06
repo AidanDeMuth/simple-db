@@ -266,29 +266,29 @@ Buffer::~Buffer() {
  * Will either increment the pin count of a page in the buffer, or
  * pull the page from disk and set it in 'outPage.'
  */
-BufferStatus Buffer::pinPage(Key key, Page **outPage) {
+Status Buffer::pinPage(Key key, Page **outPage) {
     // Check cache. If in cache, simply increment pin count
     Frame *search = this->cache.get(key);
     if (search) {
         search->pinCount++;
         *outPage = search->page;
-        return BufferStatus::OK;
+        return Status();
     }
 
     // Validate requested page
-    BufferStatus check = this->checkPageId(key.pageid);
-    if (check != BufferStatus::OK) { return check; }
+    Status check = this->checkPageId(key.pageid);
+    if (!check.ok()) { return check; }
 
     // Removal should be the last thing we do, so we don't leak in the cache
     if (this->cache.size >= this->cache.capacity) {
         // Find a potential eviction
         Frame *victim = this->cache.victim();
-        if (!victim) { return BufferStatus::AllPinned; }
+        if (!victim) { return STATUS(Status::Code::BufferFull, "All frames pinned!"); }
 
         /* If the write fails the victim stays cached, so its changes aren't lost */
         if (victim->dirty) {
-            DiskStatus write = this->disk.writePage(victim->key.pageid, victim->page->getData());
-            if (write != DiskStatus::OK) { return BufferStatus::IOError; }
+            Status write = this->disk.writePage(victim->key.pageid, victim->page->getData());
+            if (!write.ok()) { return ADD_FRAME(write, write.getCode(), "Failed to write flush victim"); }
             victim->dirty = false;
         }
 
@@ -298,10 +298,10 @@ BufferStatus Buffer::pinPage(Key key, Page **outPage) {
 
     /* It must be in the disk. Fetch from disk */
     Frame *newFrame = new Frame(key);
-    DiskStatus readStatus = this->disk.readPage(key.pageid, newFrame->page->getData());
-    if (readStatus != DiskStatus::OK) { // Rare, but a disk read can fail so we don't need the frame
+    Status readStatus = this->disk.readPage(key.pageid, newFrame->page->getData());
+    if (!readStatus.ok()) { // Rare, but a disk read can fail so we don't need the frame
         delete newFrame;
-        return BufferStatus::IOError;
+        return STATUS(Status::Code::IOError, "Failed to read page from disk");
     }
 
     /* Only a fully loaded frame goes in the cache, already pinned for the caller */
@@ -309,7 +309,7 @@ BufferStatus Buffer::pinPage(Key key, Page **outPage) {
     this->cache.insert(newFrame);
 
     *outPage = newFrame->page;
-    return BufferStatus::OK;
+    return Status();
 }
 
 void Buffer::markDirty(Key key) {
@@ -326,20 +326,20 @@ void Buffer::markDirty(Key key) {
  *
  * Will decrement the pin count of a page in the buffer. No disk opertions.
  */
-BufferStatus Buffer::unpinPage(Key key) {
+Status Buffer::unpinPage(Key key) {
     Frame *search = this->cache.get(key);
     if (!search) { 
-        return BufferStatus::NotFound; 
+        return STATUS(Status::Code::NotFound, "Cannot find page to unpin"); 
     }
 
     /* maybe this will save me a horrible debug later */
     if (search->pinCount <= 0) {
-        return BufferStatus::NegativePins;
+        return STATUS(Status::Code::NegativePins, "Negative pins, somehow");
     }
 
     search->pinCount--;
 
-    return BufferStatus::OK;
+    return Status();
 }
 
 /* flush()
@@ -347,30 +347,30 @@ BufferStatus Buffer::unpinPage(Key key) {
  * Will iterate over the frames in the buffer, writing each to disk
  * with a dirty bit.
  */
-BufferStatus Buffer::flush() {
+Status Buffer::flush() {
     Frame *iterate = this->cache.ll.head->next;
 
     while (iterate != this->cache.ll.tail) {
         /* Try a page write if dirty, otherwise bail */
         if (iterate->dirty) {
-            DiskStatus write = this->disk.writePage(iterate->key.pageid, iterate->page->getData());
+            Status write = this->disk.writePage(iterate->key.pageid, iterate->page->getData());
 
-            if (write != DiskStatus::OK) { return BufferStatus::IOError; }
+            if (!write.ok()) { return ADD_FRAME(write, Status::Code::IOError, "Failed to flush dirty page"); }
             iterate->dirty = false;
         }
 
         iterate = iterate->next;
     }
 
-    return BufferStatus::OK;
+    return Status();
 }
 
 
-BufferStatus Buffer::checkPageId(pid pageid) {
-    DiskStatus ds = disk.checkPageId(pageid);
-    if (ds == DiskStatus::OK) { return BufferStatus::OK; }
-    if (ds == DiskStatus::InvalidPage) { return BufferStatus::InvalidPage; }
-    return BufferStatus::IOError;
+Status Buffer::checkPageId(pid pageid) {
+    Status s = disk.checkPageId(pageid);
+    if (s.ok()) { return Status(); }
+    if (s.is(Status::Code::InvalidPage)) { return ADD_FRAME(s, s.getCode(), "Page ID invalid"); }
+    return STATUS(Status::Code::IOError, "Failed to validate page ID");
 }
 
 void Buffer::dump() {

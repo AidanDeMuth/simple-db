@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <cstddef>
 
 /* Globally defined page size in bytes */
 constexpr int16 PAGE_SIZE = 4096;
@@ -21,20 +22,24 @@ struct Header {
     int32 prevPage;
     int32 nextPage;
     int16 pageType;
+    int32 tableId;
     int16 freePtr;
     int16 slotCount;
 };
 #pragma pack()
 
-constexpr int32 HEADER_SIZE = sizeof(Header);
+constexpr int16 HEADER_SIZE = sizeof(Header);
 
 /* Special locations that are constant to EVERY page */
-constexpr int32 LOC_PAGE_ID = 0;
-constexpr int32 LOC_PREV_PAGE = 4;
-constexpr int32 LOC_NEXT_PAGE = 8;
-constexpr int16 LOC_PAGE_TYPE = 12;
-constexpr int16 LOC_FREE_PTR = 14;
-constexpr int16 LOC_FREE_SPACE = 16;
+constexpr int16 LOC_PAGE_ID = offsetof(Header, pageid);
+constexpr int16 LOC_PREV_PAGE = offsetof(Header, prevPage);
+constexpr int16 LOC_NEXT_PAGE = offsetof(Header, nextPage);
+constexpr int16 LOC_PAGE_TYPE = offsetof(Header, pageType);
+constexpr int16 LOC_TABLE_ID = offsetof(Header, tableId);
+constexpr int16 LOC_FREE_PTR = offsetof(Header, freePtr);
+constexpr int16 LOC_SLOT_COUNT = offsetof(Header, slotCount);
+
+static_assert(sizeof(Header) == 22, "Header size mismatch. Format changed on disk");
 
 /* Page Types */
 constexpr int16 P_NULL = -1;
@@ -78,6 +83,7 @@ public:
     void writePageType(int16 val);
     void writeFreePtr(int16 val);
     void writeSlotCount(int16 val);
+    void writeTableId(tid val);
 
     pid readPageID();
     pid readPrevID();
@@ -85,6 +91,7 @@ public:
     int16 readPageType();
     int16 readFreePtr();
     int16 readSlotCount();
+    tid readTableId();
     
     void dump();
 };

@@ -7,4 +7,5 @@
 #include <heapPage.hh>
 
 #include <check.hh>
+#include <status.hh>
 #include <testHelper.hh>

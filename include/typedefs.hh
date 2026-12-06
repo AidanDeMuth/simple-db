@@ -13,6 +13,7 @@ using float32 = float;
 
 /* Other Types */
 using pid = int32;
+using tid = int32;
 
 
 /* Global Definitions */

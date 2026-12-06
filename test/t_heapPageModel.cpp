@@ -66,10 +66,10 @@ struct Model {
         while (numSlots > 0 && live.count(numSlots - 1) == 0) { numSlots--; }
     }
 
-    HeapPageStatus expectedStatusFor(int16 k) const {
-        if (k < 0 || k >= numSlots) { return HeapPageStatus::InvalidSlot; }
-        if (live.count(k)) { return HeapPageStatus::OK; }
-        return HeapPageStatus::EmptySlot;
+    Status expectedStatusFor(int16 k) const {
+        if (k < 0 || k >= numSlots) { return STATUS(Status::Code::InvalidSlot, "Invalid Slot num"); }
+        if (live.count(k)) { return Status(); }
+        return STATUS(Status::Code::EmptySlot, "No status for empty slot");
     }
 };
 
@@ -138,9 +138,9 @@ void checkPage(HeapPage &hp, Page &p, Model &m) {
     std::vector<byte> buf(PAGE_SIZE);
     for (auto &[slot, bytes] : m.live) {
         int16 outLen = -1;
-        HeapPageStatus st = hp.readRecord(slot, buf.data(), PAGE_SIZE, outLen);
+        Status st = hp.readRecord(slot, buf.data(), PAGE_SIZE, outLen);
 
-        INVARIANT_CHECK(st == HeapPageStatus::OK, "live slot did not read back ok");
+        INVARIANT_CHECK(st.ok(), "live slot did not read back ok");
         INVARIANT_CHECK(outLen == (int16) bytes.size(), "record length mismatch");
         INVARIANT_CHECK(outLen == 0 || memcmp(buf.data(), bytes.data(), outLen) == 0,
                         "record contents mismatch");
@@ -151,11 +151,11 @@ void checkPage(HeapPage &hp, Page &p, Model &m) {
         if (m.live.count(k)) { continue; }
 
         int16 outLen;
-        INVARIANT_CHECK(hp.readRecord(k, buf.data(), PAGE_SIZE, outLen) == HeapPageStatus::EmptySlot,
+        INVARIANT_CHECK(hp.readRecord(k, buf.data(), PAGE_SIZE, outLen).is(Status::Code::EmptySlot),
                         "dead slot did not read as EmptySlot");
     }
     int16 outLen; // One past should be invalid 
-    INVARIANT_CHECK(hp.readRecord(m.numSlots, buf.data(), PAGE_SIZE, outLen) == HeapPageStatus::InvalidSlot,
+    INVARIANT_CHECK(hp.readRecord(m.numSlots, buf.data(), PAGE_SIZE, outLen).is(Status::Code::InvalidSlot),
                     "Slot after numSlots not InvalidSlot");
 
     // Bounds checks for all page items
@@ -184,30 +184,30 @@ void doInsert(HeapPage &hp, Model &m, std::mt19937 &rng) {
     std::vector<byte> bytes = randomBytes(rng, randomLen(rng));
     int len = (int) bytes.size();
 
-    HeapPageStatus expected;
+    Status expected;
     // Prediction
     if (len + SLOT_SIZE > PAGE_SIZE - HEADER_SIZE) {
-        expected = HeapPageStatus::TooLarge;
+        expected = STATUS(Status::Code::TooLarge, "");
     }
     else if (len + SLOT_SIZE > m.freeSpace()) {
-        expected = HeapPageStatus::NoSpace;
+        expected = STATUS(Status::Code::NoSpace, "");
     }
     else {
-        expected = HeapPageStatus::OK;
+        expected = Status();
     }
 
     // Actually run it
     int16 slot;
-    HeapPageStatus status = hp.insertRecord(bytes.data(), len, slot);
+    Status status = hp.insertRecord(bytes.data(), len, slot);
     char line[128];
     snprintf(line, sizeof(line), "step %d: insert len=%d -> status %d slot %d",
-            currentStep, len, (int) status, slot);
+            currentStep, len, (int) status.getCode(), slot);
     recentOps.push_back(line);
     // printf("%s\n", line);
 
     // Compare and update model
-    INVARIANT_CHECK(status == expected, "status mistmatch");
-    if (status == HeapPageStatus::OK) {
+    INVARIANT_CHECK(status.is(expected.getCode()), "status mistmatch");
+    if (status.ok()) {
         INVARIANT_CHECK(slot == m.numSlots, "Slot number mismatch");
         m.live[slot] = bytes;
         m.numSlots += 1;
@@ -221,25 +221,25 @@ void doUpdate(HeapPage &hp, Model &m, std::mt19937 &rng) {
     int len = (int) bytes.size();
 
     // Prediction
-    HeapPageStatus expected;
+    Status expected;
     if (bytes.size() <= old.size() || bytes.size() <= m.freeSpace() + old.size()) {
-        expected = HeapPageStatus::OK;
+        expected = Status();
     }
     else {
-        expected = HeapPageStatus::NoSpace;
+        expected = STATUS(Status::Code::NoSpace, "");
     }
 
     // Run
-    HeapPageStatus actual = hp.updateRecord(k, bytes.data(), bytes.size());
+    Status actual = hp.updateRecord(k, bytes.data(), bytes.size());
     char line[128];
     snprintf(line, sizeof(line), "step %d: update slot=%d %d -> %d -> %d",
-            currentStep, k, (int) old.size(), len, (int) actual);
+            currentStep, k, (int) old.size(), len, (int) actual.getCode());
     recentOps.push_back(line);
     // printf("%s\n", line);
 
     // Compare and update model
-    INVARIANT_CHECK(expected == actual, "status mismatch");
-    if (actual == HeapPageStatus::OK) {
+    INVARIANT_CHECK(expected.is(actual.getCode()), "status mismatch");
+    if (actual.ok()) {
         m.live[k] = bytes;
     }
 }
@@ -249,29 +249,29 @@ void doDelete(HeapPage &hp, Model &m, std::mt19937 &rng) {
     // Predict
     
     // Run
-    HeapPageStatus actual = hp.deleteRecord(k);
+    Status actual = hp.deleteRecord(k);
     char line[128];
     snprintf(line, sizeof(line), "step %d: delete slot=%d -> %d",
-            currentStep, k, (int) actual);
+            currentStep, k, (int) actual.getCode());
     recentOps.push_back(line);
     // printf("%s\n", line);
 
     // Compare + update model
-    INVARIANT_CHECK(actual == HeapPageStatus::OK, "status mismatch");
+    INVARIANT_CHECK(actual.ok(), "status mismatch");
     m.live.erase(k);
     m.trim();
 }
 
 void doBadSlot(HeapPage &hp, Model &m, std::mt19937 &rng) {
     int k = randomBadSlot(rng, m);
-    HeapPageStatus expected = m.expectedStatusFor(k);
+    Status expected = m.expectedStatusFor(k);
     
     // Predict
     // Run
     std::uniform_int_distribution<int> which(0, 2);
     int choice = which(rng);
 
-    HeapPageStatus status;
+    Status status;
     if (choice == 0) {
         byte buf[16];
         int16 outLen;
@@ -287,12 +287,12 @@ void doBadSlot(HeapPage &hp, Model &m, std::mt19937 &rng) {
 
     char line[128];
     snprintf(line, sizeof(line), "step %d: bad slot op=%d slot=%d -> status %d (expected %d)",
-            currentStep, choice, k, (int) status, (int) expected);
+            currentStep, choice, k, (int) status.getCode(), (int) expected.getCode());
     recentOps.push_back(line);
     // printf("%s\n", line);
 
     // Compare + update model
-    INVARIANT_CHECK(status == expected, "bad slot status mismatch");
+    INVARIANT_CHECK(status.is(expected.getCode()), "bad slot status mismatch");
 }
 
 void doCompact(HeapPage &hp, Model &m) {

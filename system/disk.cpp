@@ -24,11 +24,13 @@ Disk::~Disk() {
  * A page is valid if the DB is open and the page exists in the file. New
  * pages must be created with allocatePage() before they can be read or written
  */
-DiskStatus Disk::checkPageId(pid pageid) {
-    if (!this->isOpen) { return DiskStatus::FileNotOpen; }
-    if (pageid < 0 || pageid >= this->numPages) { return DiskStatus::InvalidPage; }
+Status Disk::checkPageId(pid pageid) {
+    if (!this->isOpen) { return STATUS(Status::Code::FileNotOpen, "call openDB()"); }
+    if (pageid < 0 || pageid >= this->numPages) { 
+        return STATUS(Status::Code::InvalidPage, "Page index " + std::to_string(pageid) + " out of bounds"); 
+    }
 
-    return DiskStatus::OK;
+    return Status();
 }
 
 /* allocatePage()
@@ -36,29 +38,29 @@ DiskStatus Disk::checkPageId(pid pageid) {
  *
  * Only way to change the size of the file
  */
-DiskStatus Disk::allocatePage(pid *outId) {
-    if (!this->isOpen) { return DiskStatus::FileNotOpen; }
+Status Disk::allocatePage(pid *outId) {
+    if (!this->isOpen) { return STATUS(Status::Code::FileNotOpen, "call openDB()"); }
 
     // Default a page, set it right at the end of the file
     byte buf[PAGE_SIZE] = {0};
     ssize_t bytes = pwrite(this->fd, buf, PAGE_SIZE, pageOffset(this->numPages));
     if (bytes != PAGE_SIZE) {
         perror("pwrite");
-        return DiskStatus::WriteError;
+        return STATUS(Status::Code::IOError, "error extending file size");
     }
 
     *outId = this->numPages;
     this->numPages++;
-    return DiskStatus::OK;
+    return Status();
 }
 
-DiskStatus Disk::openDB() {
-    if (this->isOpen) { return DiskStatus::FileAlreadyOpen; } // error already open?
+Status Disk::openDB() {
+    if (this->isOpen) { return STATUS(Status::Code::FileAlreadyOpen, "Cannot reopen file"); } // error already open?
 
     this->fd = open(this->filePath.c_str(), O_RDWR, 0666);
     if (this->fd == SYSERR) { 
         perror("open");
-        return DiskStatus::IOError;
+        return STATUS(Status::Code::IOError, "Failed to open database");
     }
 
     /* Work out how many pages the file already has so we know where to
@@ -68,75 +70,75 @@ DiskStatus Disk::openDB() {
         perror("fstat");
         close(this->fd);
         this->fd = SYSERR;
-        return DiskStatus::IOError;
+        return STATUS(Status::Code::IOError, "Failed to read file stat");
     }
     this->numPages = st.st_size / PAGE_SIZE;
 
     this->isOpen = true;
-    return DiskStatus::OK;
+    return Status();
 }
 
-DiskStatus Disk::createDB() {
+Status Disk::createDB() {
     // Don't create if the file already exists
     if (access(this->filePath.c_str(), F_OK) != SYSERR) {
         // printf("\n%d\n", access(this->filePath.c_str(), F_OK));
-        return DiskStatus::FileAlreadyExists;
+        return STATUS(Status::Code::FileAlreadyExists, "DB file already exists");
     }
     
     // Create a new, empty file with r/w
     int32 newFd = open(this->filePath.c_str(), O_RDWR | O_CREAT, 0666);
     if (newFd == SYSERR) {
         perror("open");
-        return DiskStatus::IOError;
+        return STATUS(Status::Code::IOError, "Failed to create DB file");
     }
     close(newFd);
 
     // Formally open so we can allocate a page
-    DiskStatus openCheck = openDB();
-    if (openCheck != DiskStatus::OK) { return openCheck; }
+    Status openCheck = openDB();
+    if (!openCheck.is(Status::Code::OK)) { return openCheck; }
 
     int32 initPage;
-    DiskStatus pageCheck = allocatePage(&initPage);
+    Status pageCheck = allocatePage(&initPage);
     closeDB();
 
     return pageCheck;
 }
 
-DiskStatus Disk::closeDB() {
+Status Disk::closeDB() {
     if (this->fd != SYSERR) { close(this->fd); }
 
     this->fd = SYSERR;
     this->isOpen = false;
     this->numPages = 0;
 
-    return DiskStatus::OK;
+    return Status();
 }
 
-DiskStatus Disk::deleteDB() {
-    if (this->isOpen) { return DiskStatus::FileAlreadyOpen; }
+Status Disk::deleteDB() {
+    if (this->isOpen) { return STATUS(Status::Code::FileAlreadyOpen, "Cannot delete an open database!"); }
 
     if (remove(this->filePath.c_str()) == SYSERR) {
-        return DiskStatus::IOError;
+        return STATUS(Status::Code::IOError, "Failed to remove DB file");
     }
 
-    return DiskStatus::OK;
+    return Status();
 }
 
-DiskStatus Disk::readPage(pid pageid, byte *buf) {
-    DiskStatus check = this->checkPageId(pageid);
-    if (check != DiskStatus::OK) { return check; }
+Status Disk::readPage(pid pageid, byte *buf) {
+    Status check = this->checkPageId(pageid);
+    if (!check.is(Status::Code::OK)) { return check; }
 
     ssize_t bytes = pread(this->fd, buf, PAGE_SIZE, pageOffset(pageid));
 
-    if (bytes == SYSERR) { return DiskStatus::IOError; }
+    if (bytes == SYSERR) { return STATUS(Status::Code::IOError, "Failed to read DB page"); }
 
     if (bytes < PAGE_SIZE) {
-        return DiskStatus::IOError;
+        return STATUS(Status::Code::IOError, "Read too few bytes");
         // Corrupted file?
         // kill(1); // Not sure what to do about this, honestly need to keep thinking
     }
 
-    return DiskStatus::OK;
+    return Status();
 }
 
 /* writePage()
@@ -145,16 +147,16 @@ DiskStatus Disk::readPage(pid pageid, byte *buf) {
  * is given. We should verify that the pageid is within the number of pages 
  * managed by the database.
  */
-DiskStatus Disk::writePage(pid pageid, byte *buf) {
-    DiskStatus check = this->checkPageId(pageid);
-    if (check != DiskStatus::OK) { return check; }
+Status Disk::writePage(pid pageid, byte *buf) {
+    Status check = this->checkPageId(pageid);
+    if (!check.is(Status::Code::OK)) { return check; }
 
     ssize_t bytes = pwrite(this->fd, buf, PAGE_SIZE, pageOffset(pageid));
 
     if (bytes == SYSERR) {
         perror("pwrite");
-        return DiskStatus::WriteError;
+        return STATUS(Status::Code::IOError, "Failed to write page");
     }
 
-    return DiskStatus::OK;
+    return Status();
 }

@@ -45,13 +45,22 @@ void testReadWrite() {
 
 void testHeader() {
     Page p;
+
     p.writePageID(1);
     p.writeNextID(2);
     p.writePageType(P_HEADER);
+    p.writePrevID(3);
+    p.writeSlotCount(10);
+    p.writeTableId(500);
+    p.writeFreePtr(1024);
 
     assert(p.readPageID() == 1);
     assert(p.readNextID() == 2);
     assert(p.readPageType() == P_HEADER);
+    assert(p.readPrevID() == 3);
+    assert(p.readSlotCount() == 10);
+    assert(p.readTableId() == 500);
+    assert(p.readFreePtr() == 1024);
 }
 
 int main() {

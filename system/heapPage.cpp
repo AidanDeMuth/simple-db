@@ -40,14 +40,15 @@ bool HeapPage::isDeadSlot(int16 slotNum) {
  * Initializes headers of a newly allocated page
  */
 void HeapPage::init(pid pageid) {
-    struct Header h = {
-        pageid,
-        INVALID_PAGE,   /* Prev */
-        INVALID_PAGE,   /* Next */
-        P_HEAP,         /* Page is a heap page */
-        HEADER_SIZE,    /* FreePtr- First record starts immediately after the header */
-        0               /* Slot Count */
-    };
+    Header h{};
+    
+    h.pageid = pageid;
+    h.prevPage = INVALID_PAGE;  /* Prev */
+    h.nextPage = INVALID_PAGE;  /* Next */
+    h.pageType = P_HEAP;        /* Page is a heap page */
+    h.tableId = 0;
+    h.freePtr = HEADER_SIZE;    /* FreePtr- First record starts immediately after the header */
+    h.slotCount = 0;            /* Slot Count */
 
     page->writeHeader(h);
 }
@@ -126,24 +127,24 @@ void HeapPage::compact() {
  * Returns the length of the record in recLen, no matter how many
  * bytes of the caller's buffer are filled.
  */
-HeapPageStatus HeapPage::readRecord(int16 slotNum, byte *buf, int16 bufLen, int16 &recLen) {
+Status HeapPage::readRecord(int16 slotNum, byte *buf, int16 bufLen, int16 &recLen) {
     CHECK(buf != nullptr, "readRecord: tried to pass a nullptr buffer");
 
     int16 numSlots = page->readSlotCount();
-    if (slotNum >= numSlots || slotNum < 0) { return HeapPageStatus::InvalidSlot; }
+    if (slotNum >= numSlots || slotNum < 0) { return STATUS(Status::Code::InvalidSlot, "Slot out of bounds"); }
 
     Slot s = readSlot(slotNum);
-    if (s.length == DEAD_SLOT) { return HeapPageStatus::EmptySlot; }
+    if (s.length == DEAD_SLOT) { return STATUS(Status::Code::EmptySlot, "Tried to read dead slot"); }
 
     recLen = s.length;
 
     // Caller buffer too small
     if (bufLen < s.length) {
-        return HeapPageStatus::BufferTooSmall;
+        return STATUS(Status::Code::BufferTooSmall, "Caller buffer too small");
     }
 
     page->readBytes(buf, s.offset, s.length);
-    return HeapPageStatus::OK;
+    return Status();
 }
 
 /* insertRecord()
@@ -155,7 +156,7 @@ HeapPageStatus HeapPage::readRecord(int16 slotNum, byte *buf, int16 bufLen, int1
  * Inserts a record into the heap page. Tries to insert at the freePtr,
  * or compacts if the free space allows. Otherwise returns error code.
  */
-HeapPageStatus HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
+Status HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
     CHECK(rec != nullptr, "Tried to insert null record");
     CHECK(len >= 0, "Tried to insert non-positive length record");
 
@@ -164,7 +165,7 @@ HeapPageStatus HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum
 
     /* Request too large for ANY page */
     if (requiredSpace > PAGE_SIZE - HEADER_SIZE) {
-        return HeapPageStatus::TooLarge;
+        return STATUS(Status::Code::TooLarge, "Record size too large");
     }
     
     // TODO - could probably factor this out?
@@ -185,7 +186,7 @@ HeapPageStatus HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum
         freePtr = page->readFreePtr();
         page->writeBytes(rec, freePtr, len);
     } 
-    else { return HeapPageStatus::NoSpace; }
+    else { return STATUS(Status::Code::NoSpace, "No space found in page"); }
 
     /* Write the new slot */
     slotNum = numSlots;
@@ -196,7 +197,7 @@ HeapPageStatus HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum
     page->writeSlotCount(numSlots + 1);
     page->writeFreePtr(freePtr + len);
 
-    return HeapPageStatus::OK;
+    return Status();
 }
 
 /* deleteRecord()
@@ -206,12 +207,12 @@ HeapPageStatus HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum
  * Will mark a slot dead, and if that slot is the last one, will
  * reduce the slot number as much as possible.
  */
-HeapPageStatus HeapPage::deleteRecord(int16 slotNum) {
+Status HeapPage::deleteRecord(int16 slotNum) {
     int16 numSlots = page->readSlotCount();
-    if (slotNum >= numSlots || slotNum < 0) { return HeapPageStatus::InvalidSlot; }
+    if (slotNum >= numSlots || slotNum < 0) { return STATUS(Status::Code::InvalidSlot, "Slot out of bounds"); }
 
     Slot s = readSlot(slotNum);
-    if (s.length == DEAD_SLOT) { return HeapPageStatus::EmptySlot; }
+    if (s.length == DEAD_SLOT) { return STATUS(Status::Code::EmptySlot, "Tried to read dead slot"); }
 
     markDead(slotNum);
 
@@ -224,7 +225,7 @@ HeapPageStatus HeapPage::deleteRecord(int16 slotNum) {
 
     /* Leave the free ptr stuff to the compaction algo so this stays simple... */
 
-    return HeapPageStatus::OK;
+    return Status();
 }
 
 /* updateRecord()
@@ -239,13 +240,13 @@ HeapPageStatus HeapPage::deleteRecord(int16 slotNum) {
  * Otherwise return corresponding error. Does not create a new slot, only
  * moves the bytes.
  */
-HeapPageStatus HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recLen) {
+Status HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recLen) {
     CHECK(rec != nullptr, "Tried to update null record");
     CHECK(recLen >= 0, "Tried to update non-positive length record");
 
     int16 numSlots = page->readSlotCount();
-    if (slotNum >= numSlots || slotNum < 0) { return HeapPageStatus::InvalidSlot; }
-    if (isDeadSlot(slotNum)) { return HeapPageStatus::EmptySlot; }
+    if (slotNum >= numSlots || slotNum < 0) { return STATUS(Status::Code::InvalidSlot, "Slot out of bounds"); }
+    if (isDeadSlot(slotNum)) { return STATUS(Status::Code::EmptySlot, "Tried to read dead slot"); }
 
     Slot s = readSlot(slotNum);
     int16 freePtr = page->readFreePtr();
@@ -256,7 +257,7 @@ HeapPageStatus HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recL
     }
     else { 
         /* Case 2: New is bigger than existing */
-        if (recLen > getFreeSpace() + s.length) { return HeapPageStatus::NoSpace; }
+        if (recLen > getFreeSpace() + s.length) { return STATUS(Status::Code::NoSpace, "No space in page"); }
 
         int16 directSpace = PAGE_SIZE - freePtr - (numSlots * SLOT_SIZE);
 
@@ -276,5 +277,5 @@ HeapPageStatus HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recL
     s.length = recLen;
     writeSlot(slotNum, s);
 
-    return HeapPageStatus::OK;
+    return Status();
 }

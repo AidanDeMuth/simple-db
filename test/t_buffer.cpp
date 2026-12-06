@@ -64,13 +64,13 @@ void testLRUCacheReplacement() {
 void testPins() {
     remove(path.c_str()); /* Clear leftovers from a crashed run */
     Disk *disk = new Disk(path);
-    assert(disk->createDB() == DiskStatus::OK);
-    assert(disk->openDB() == DiskStatus::OK);
+    assert(disk->createDB().ok());
+    assert(disk->openDB().ok());
 
     /* createDB() makes page 0, allocate 1-3 */
     int32 id;
     for (int i = 1; i < 4; i++) {
-        assert(disk->allocatePage(&id) == DiskStatus::OK);
+        assert(disk->allocatePage(&id).ok());
         assert(id == i);
     }
 
@@ -78,38 +78,38 @@ void testPins() {
     page->writeByte(5, 'A');
 
     for (int i = 0; i < 4; i++) {
-        assert(disk->writePage(i, page->getData()) == DiskStatus::OK);
+        assert(disk->writePage(i, page->getData()).ok());
     }
 
     Buffer buffer = Buffer(3, *disk);
     Page *myPage;
-    assert(buffer.pinPage(0, &myPage) == BufferStatus::OK);
+    assert(buffer.pinPage(0, &myPage).ok());
     assert(myPage->readByte(5) == 'A');
-    assert(buffer.pinPage(1, &myPage) == BufferStatus::OK);
+    assert(buffer.pinPage(1, &myPage).ok());
     assert(myPage->readByte(5) == 'A');
-    assert(buffer.pinPage(2, &myPage) == BufferStatus::OK);
-    assert(buffer.pinPage(2, &myPage) == BufferStatus::OK);
+    assert(buffer.pinPage(2, &myPage).ok());
+    assert(buffer.pinPage(2, &myPage).ok());
     assert(myPage->readByte(5) == 'A');
 
     struct stat st;
     assert(stat(disk->filePath.c_str(), &st) != -1);
     assert(st.st_size == (PAGE_SIZE * 4));
 
-    assert(buffer.pinPage(3, &myPage) == BufferStatus::AllPinned);
+    assert(buffer.pinPage(3, &myPage).is(Status::Code::BufferFull));
     assert(myPage->readByte(5) == 'A');
 
-    assert(buffer.unpinPage(0) == BufferStatus::OK);
+    assert(buffer.unpinPage(0).ok());
 
-    assert(buffer.pinPage(3, &myPage) == BufferStatus::OK);
+    assert(buffer.pinPage(3, &myPage).ok());
     assert(myPage->readByte(5) == 'A');
 
-    assert(buffer.unpinPage(1) == BufferStatus::OK);
-    assert(buffer.unpinPage(2) == BufferStatus::OK);
-    assert(buffer.unpinPage(2) == BufferStatus::OK);
-    assert(buffer.unpinPage(3) == BufferStatus::OK);
+    assert(buffer.unpinPage(1).ok());
+    assert(buffer.unpinPage(2).ok());
+    assert(buffer.unpinPage(2).ok());
+    assert(buffer.unpinPage(3).ok());
 
     /* Everything is unpinned now, one more is an error and changes nothing */
-    assert(buffer.unpinPage(3) == BufferStatus::NegativePins);
+    assert(buffer.unpinPage(3).is(Status::Code::NegativePins));
     assert(buffer.cache.get(Key(3))->pinCount == 0);
 
     delete page;
@@ -121,18 +121,18 @@ void testPins() {
 void testBufferFrees() {
     remove(freePath.c_str()); /* Clear leftovers from a crashed run */
     Disk *disk = new Disk(freePath);
-    assert(disk->createDB() == DiskStatus::OK);
-    assert(disk->openDB() == DiskStatus::OK);
+    assert(disk->createDB().ok());
+    assert(disk->openDB().ok());
 
     /* createDB() makes page 0, allocate the rest */
     int32 id;
     for (int i = 1; i < 5; i++) {
-        assert(disk->allocatePage(&id) == DiskStatus::OK);
+        assert(disk->allocatePage(&id).ok());
     }
 
     Page *page = new Page();
     for (int i = 0; i < 5; i++) {
-        assert(disk->writePage(i, page->getData()) == DiskStatus::OK);
+        assert(disk->writePage(i, page->getData()).ok());
     }
 
     Buffer buffer = Buffer(3, *disk);
@@ -140,13 +140,13 @@ void testBufferFrees() {
 
     /* Pages 0 and 1 get removed, 2-4 are left in the cache */
     for (int i = 0; i < 5; i++) {
-        assert(buffer.pinPage(i, &myPage) == BufferStatus::OK);
-        assert(buffer.unpinPage(i) == BufferStatus::OK);
+        assert(buffer.pinPage(i, &myPage).ok());
+        assert(buffer.unpinPage(i).ok());
     }
     assert(buffer.cache.size == 3);
 
     /* Leave one pinned too, the destructor should still free it */
-    assert(buffer.pinPage(4, &myPage) == BufferStatus::OK);
+    assert(buffer.pinPage(4, &myPage).ok());
 
     delete page;
     disk->closeDB();

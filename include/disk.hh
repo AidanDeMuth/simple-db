@@ -1,6 +1,7 @@
 #pragma once
 
 #include <page.hh>
+#include <status.hh>
 
 #include <unistd.h>
 #include <stdio.h>
@@ -10,17 +11,6 @@
 #include <string>
 #include <cstring>
 #include <stdexcept>
-
-enum class DiskStatus {
-    OK,
-    FileNotOpen,
-    FileAlreadyExists,
-    FileAlreadyOpen,
-    IOError,
-    ReadError,
-    WriteError,
-    InvalidPage
-};
 
 class Disk {
 public:
@@ -32,13 +22,13 @@ public:
     Disk(std::string filePath);
     ~Disk();
 
-    DiskStatus checkPageId(pid pageid);
-    DiskStatus allocatePage(pid *outId);
+    Status checkPageId(pid pageid);
+    Status allocatePage(pid *outId);
     
-    DiskStatus openDB();
-    DiskStatus createDB();
-    DiskStatus closeDB();
-    DiskStatus deleteDB();
-    DiskStatus readPage(pid pageid, byte *buf);
-    DiskStatus writePage(pid pageid, byte *buf);
+    Status openDB();
+    Status createDB();
+    Status closeDB();
+    Status deleteDB();
+    Status readPage(pid pageid, byte *buf);
+    Status writePage(pid pageid, byte *buf);
 };

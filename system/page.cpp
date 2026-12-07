@@ -10,6 +10,7 @@ Header Page::readHeader() {
     h.prevPage = readPrevID();
     h.nextPage = readNextID();
     h.pageType = readPageType();
+    h.tableId = readTableId();
     h.freePtr = readFreePtr();
     h.slotCount = readSlotCount();
     return h;
@@ -20,6 +21,7 @@ void Page::writeHeader(Header h) {
     writePrevID(h.prevPage);
     writeNextID(h.nextPage);
     writePageType(h.pageType);
+    writeTableId(h.tableId);
     writeFreePtr(h.freePtr);
     writeSlotCount(h.slotCount);
 }

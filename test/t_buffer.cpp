@@ -164,7 +164,7 @@ void testNewPage() {
     assert(d.createDB().ok());
     assert(d.openDB().ok());
 
-    buffer.dump();
+    // buffer.dump();
     
     pid newPage;
     Page *p;
@@ -172,7 +172,7 @@ void testNewPage() {
     Status s1 = buffer.newPageAndPin(newPage, &p);
     assert(s1.ok());
 
-    buffer.dump();
+    // buffer.dump();
     Status s2 = buffer.newPageAndPin(newPage, &p);
     s2.describe();
     assert(s2.is(Status::Code::BufferFull));

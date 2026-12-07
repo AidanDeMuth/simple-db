@@ -264,13 +264,10 @@ Buffer::~Buffer() {
  */
 Status Buffer::makeRoom() {
     if (this->cache.size < this->cache.capacity) { return Status(); }
-    printf("How did i make it here\n");
 
     // Find a potential eviction
     Frame *victim = this->cache.victim();
-    printf("Victim\n");
     if (!victim) { return STATUS(Status::Code::BufferFull, "All frames pinned!"); }
-    printf("Found a victim!\n");
 
     /* If the write fails the victim stays cached, so its changes aren't lost */
     if (victim->dirty) {
@@ -323,6 +320,10 @@ Status Buffer::newPageAndPin(pid &pageId, Page **outPage) {
  * pull the page from disk and set it in 'outPage.'
  */
 Status Buffer::pinPage(Key key, Page **outPage) {
+    // Validate requested page
+    Status check = this->checkPageId(key.pageid);
+    if (!check.ok()) { return check; }
+    
     // Check cache. If in cache, simply increment pin count
     Frame *search = this->cache.get(key);
     if (search) {
@@ -330,10 +331,6 @@ Status Buffer::pinPage(Key key, Page **outPage) {
         *outPage = search->page;
         return Status();
     }
-
-    // Validate requested page
-    Status check = this->checkPageId(key.pageid);
-    if (!check.ok()) { return check; }
 
     // FACTOR OUT
     // Removal should be the last thing we do, so we don't leak in the cache

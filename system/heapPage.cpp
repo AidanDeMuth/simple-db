@@ -160,11 +160,8 @@ Status HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
     CHECK(rec != nullptr, "Tried to insert null record");
     CHECK(len >= 0, "Tried to insert non-positive length record");
 
-    /* Account for additional Slot bytes */
-    int32 requiredSpace = (int32) len + SLOT_SIZE;
-
     /* Request too large for ANY page */
-    if (requiredSpace > PAGE_SIZE - HEADER_SIZE) {
+    if (len > HeapPage::maxRecordSize()) {
         return STATUS(Status::Code::TooLarge, "Record size too large");
     }
     
@@ -175,6 +172,7 @@ Status HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
     /* Compute the actual "usable" space, which is the space between
        the live records and the end of the slot map */
     int16 directSpace = PAGE_SIZE - freePtr - (numSlots * SLOT_SIZE);
+    int32 requiredSpace = len + SLOT_SIZE; 
 
     /* If we have enough space, straight insert. If we have enough total free
        space, vacuum page. Otherwise, the record is unfit for this page */

@@ -48,6 +48,10 @@ public:
     HeapPage(Page *page);
     ~HeapPage();
 
+    static constexpr int16 maxRecordSize() {
+        return PAGE_SIZE - HEADER_SIZE - SLOT_SIZE;
+    };
+
     int16 slotPos(int16 slotNum);
     Slot readSlot(int16 slotNum);
     void writeSlot(int16 slotNum, Slot s);

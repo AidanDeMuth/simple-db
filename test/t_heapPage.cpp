@@ -4,7 +4,7 @@
 void testSlots() {
     Page p;
     HeapPage hp(&p);
-    hp.init(0);
+    hp.init(0, INVALID_TABLE);
 
     /* read/write Slot */
     Slot w0 = {HEADER_SIZE, 5};
@@ -36,7 +36,7 @@ void testSlots() {
 void testFreeSpace() {
     Page p;
     HeapPage hp(&p);
-    hp.init(0);
+    hp.init(0, INVALID_TABLE);
 
     Slot w0 = {HEADER_SIZE, 5};
     hp.writeSlot(0, w0);
@@ -66,7 +66,7 @@ void testFreeSpace() {
 void testCompact() {
     Page p;
     HeapPage hp(&p);
-    hp.init(0);
+    hp.init(0, INVALID_TABLE);
 
     // 10 + 15 + 20 = 45 bytes used
     Slot w0 = {HEADER_SIZE, 10};
@@ -118,7 +118,7 @@ void testCompact() {
 void testCompactUnordered() {
     Page p;
     HeapPage hp(&p);
-    hp.init(0);
+    hp.init(0, INVALID_TABLE);
 
     // Slots are stored in reverse order
     Slot w0 = {HEADER_SIZE + 25, 10};
@@ -209,7 +209,7 @@ void testInsert() {
 
     Page p;
     HeapPage hp(&p);
-    hp.init(0);
+    hp.init(0, INVALID_TABLE);
     printf("HEADER_SIZE=%d LOC_FREE_PTR=%d LOC_SLOT_COUNT=%d freePtr=%d slots=%d\n",
        HEADER_SIZE, LOC_FREE_PTR, LOC_SLOT_COUNT, p.readFreePtr(), p.readSlotCount());
 
@@ -303,7 +303,7 @@ void testUpdateRecord() {
 
     Page p;
     HeapPage hp(&p);
-    hp.init(0);
+    hp.init(0, INVALID_TABLE);
     int16 s;
     assert(hp.insertRecord((const byte *) "abcde12345", 10, s).ok()); // 0
     assert(hp.insertRecord((const byte *) "fghij67890", 10, s).ok()); // 1

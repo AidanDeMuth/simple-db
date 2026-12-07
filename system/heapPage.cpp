@@ -39,14 +39,14 @@ bool HeapPage::isDeadSlot(int16 slotNum) {
  *
  * Initializes headers of a newly allocated page
  */
-void HeapPage::init(pid pageid) {
+void HeapPage::init(pid pageid, tid tableid) {
     Header h{};
     
     h.pageid = pageid;
     h.prevPage = INVALID_PAGE;  /* Prev */
     h.nextPage = INVALID_PAGE;  /* Next */
     h.pageType = P_HEAP;        /* Page is a heap page */
-    h.tableId = 0;
+    h.tableId = tableid;
     h.freePtr = HEADER_SIZE;    /* FreePtr- First record starts immediately after the header */
     h.slotCount = 0;            /* Slot Count */
 

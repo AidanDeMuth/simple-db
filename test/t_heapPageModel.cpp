@@ -307,7 +307,7 @@ void doCompact(HeapPage &hp, Model &m) {
 void runRandomTest(int16 seed, int16 numSteps) {
     currentSeed = seed;
     recentOps.clear();
-    Page p; HeapPage hp(&p); hp.init(0);
+    Page p; HeapPage hp(&p); hp.init(0, INVALID_TABLE);
     Model m; 
 
     std::mt19937 rng(seed);

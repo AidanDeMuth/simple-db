@@ -2,6 +2,7 @@
 
 #include <page.hh>
 #include <status.hh>
+#include <typedefs.hh>
 
 #include <vector>
 #include <utility>
@@ -23,6 +24,8 @@ struct Slot {
 
 constexpr int16 SLOT_SIZE = sizeof(struct Slot);
 constexpr int16 DEAD_SLOT = -1;
+
+constexpr tid INVALID_TABLE = -1;
 
 /* HeapPage
  *
@@ -51,7 +54,7 @@ public:
     void markDead(int16 slotNum);
     bool isDeadSlot(int16 slotNum);
 
-    void init(pid pageid);
+    void init(pid pageid, tid tableid);
     int16 getFreeSpace();
     int16 getDirectSpace();
     void compact();

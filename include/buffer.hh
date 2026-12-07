@@ -156,6 +156,8 @@ public:
     Buffer(int32 capacity, Disk &disk);
     ~Buffer();
 
+    Status newPageAndPin(pid &pageId, Page **outPage);
+    Status makeRoom();
     Status pinPage(Key key, Page **outPage);
     void markDirty(Key key);
     Status unpinPage(Key key);

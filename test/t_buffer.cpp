@@ -121,6 +121,8 @@ void testPins() {
 void testBufferFrees() {
     remove(freePath.c_str()); /* Clear leftovers from a crashed run */
     Disk *disk = new Disk(freePath);
+    disk->deleteDB();
+
     assert(disk->createDB().ok());
     assert(disk->openDB().ok());
 
@@ -154,9 +156,35 @@ void testBufferFrees() {
     delete disk;
 }
 
+void testNewPage() {
+    Disk d(freePath);
+    d.deleteDB();
+
+    Buffer buffer(1, d);
+    assert(d.createDB().ok());
+    assert(d.openDB().ok());
+
+    buffer.dump();
+    
+    pid newPage;
+    Page *p;
+
+    Status s1 = buffer.newPageAndPin(newPage, &p);
+    assert(s1.ok());
+
+    buffer.dump();
+    Status s2 = buffer.newPageAndPin(newPage, &p);
+    s2.describe();
+    assert(s2.is(Status::Code::BufferFull));
+
+    assert(d.closeDB().ok());
+    assert(d.deleteDB().ok());
+}
+
 int main() {
     testLRUCacheSimple();
     testLRUCacheReplacement();
     testPins();
     testBufferFrees();
+    testNewPage();
 }

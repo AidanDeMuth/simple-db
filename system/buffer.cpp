@@ -258,6 +258,62 @@ Buffer::~Buffer() {
     }
 }
 
+/* makeRoom()  
+ *
+ * Evicts and frees a frame with zero pins, if possible.
+ */
+Status Buffer::makeRoom() {
+    if (this->cache.size < this->cache.capacity) { return Status(); }
+    printf("How did i make it here\n");
+
+    // Find a potential eviction
+    Frame *victim = this->cache.victim();
+    printf("Victim\n");
+    if (!victim) { return STATUS(Status::Code::BufferFull, "All frames pinned!"); }
+    printf("Found a victim!\n");
+
+    /* If the write fails the victim stays cached, so its changes aren't lost */
+    if (victim->dirty) {
+        Status write = this->disk.writePage(victim->key.pageid, victim->page->getData());
+        if (!write.ok()) { return ADD_FRAME(write, write.getCode(), "Failed to write flush victim"); }
+        victim->dirty = false;
+    }
+
+    this->cache.remove(victim);
+    
+    delete victim;
+    return Status();
+}
+
+/* newPage()
+ * 
+ * pageId: page number returned by allocator
+ * outPage: pointer to the allocated page
+ */
+Status Buffer::newPageAndPin(pid &pageId, Page **outPage) {
+    // Before we do anything life threatening, make sure a frame can
+    // actually be evicted from the cache because we need to insert the new page
+    Status evict = makeRoom();
+    if (!evict.ok()) { return ADD_FRAME(evict, evict.getCode(), "newPage: couldn't free a frame"); }
+
+    /* At this point a frame is free, but this is fine if anything fails */
+
+    pid newId;
+    Status s = this->disk.allocatePage(&newId);
+    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Failed to fetch new page"); }
+
+    pageId = newId;
+
+    /* Since it is new and zero'ed out, we don't need a page read */
+    Frame *f = new Frame(Key(newId));
+    f->pinCount = 1;
+    f->dirty = false;
+    this->cache.insert(f);
+
+    *outPage = f->page;
+    return Status();
+}
+
 /* pinPage()
  * key: key struct uniquely identifying a page
  * outPage: Pointer to a page pointer, which is set to the desired
@@ -279,22 +335,10 @@ Status Buffer::pinPage(Key key, Page **outPage) {
     Status check = this->checkPageId(key.pageid);
     if (!check.ok()) { return check; }
 
+    // FACTOR OUT
     // Removal should be the last thing we do, so we don't leak in the cache
-    if (this->cache.size >= this->cache.capacity) {
-        // Find a potential eviction
-        Frame *victim = this->cache.victim();
-        if (!victim) { return STATUS(Status::Code::BufferFull, "All frames pinned!"); }
-
-        /* If the write fails the victim stays cached, so its changes aren't lost */
-        if (victim->dirty) {
-            Status write = this->disk.writePage(victim->key.pageid, victim->page->getData());
-            if (!write.ok()) { return ADD_FRAME(write, write.getCode(), "Failed to write flush victim"); }
-            victim->dirty = false;
-        }
-
-        this->cache.remove(victim);
-        delete victim;
-    }
+    Status s = makeRoom();
+    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Couldn't make room in buffer"); }
 
     /* It must be in the disk. Fetch from disk */
     Frame *newFrame = new Frame(key);

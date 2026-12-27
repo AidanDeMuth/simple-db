@@ -13,7 +13,9 @@ public:
         // Buffer
         BufferFull, NegativePins, 
         // Records
-        NotFound, InvalidSlot, EmptySlot, NoSpace, TooLarge, BufferTooSmall
+        NotFound, InvalidSlot, EmptySlot, NoSpace, TooLarge, BufferTooSmall,
+        // Pragmatic
+        Corrupt
     };
 
     /* Each level up the call stack */

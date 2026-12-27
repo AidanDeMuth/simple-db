@@ -110,7 +110,7 @@ void testPins() {
 
     /* Everything is unpinned now, one more is an error and changes nothing */
     assert(buffer.unpinPage(3).is(Status::Code::NegativePins));
-    assert(buffer.cache.get(Key(3))->pinCount == 0);
+    assert(buffer.getPinCount(3) == 0);
 
     delete page;
     disk->closeDB();
@@ -181,10 +181,49 @@ void testNewPage() {
     assert(d.deleteDB().ok());
 }
 
+void testPinnedPage() {
+    Disk d(freePath);
+    d.deleteDB();
+
+    d.createDB();
+    d.openDB();
+    Buffer buffer(1, d);
+
+    // Test making a new one
+    pid newPage;
+    PinnedPage p = PinnedPage::newPage(&buffer, newPage);
+    assert(p.getStatus().ok());
+    assert(buffer.getPinCount(Key(newPage)) == 1);
+
+    p.release();
+    assert(buffer.getPinCount(Key(newPage)) == 0);
+
+    // Then normally pinning that one
+    PinnedPage p2(&buffer, Key(newPage));
+    assert(p2.getStatus().ok());
+    assert(buffer.getPinCount(Key(newPage)) == 1);
+    p2.release();
+    p2.release(); // test idempotent!
+    assert(buffer.getPinCount(Key(newPage)) == 0);
+
+    /* Test the pin being removed when exiting scope */
+    {
+        // Then normally pinning that one
+        PinnedPage p3(&buffer, Key(newPage));
+        assert(p3.getStatus().ok());
+        assert(buffer.getPinCount(Key(newPage)) == 1);
+    }
+    assert(buffer.getPinCount(Key(newPage)) == 0);
+
+    d.closeDB();
+    d.deleteDB();
+}
+
 int main() {
     testLRUCacheSimple();
     testLRUCacheReplacement();
     testPins();
     testBufferFrees();
     testNewPage();
+    testPinnedPage();
 }

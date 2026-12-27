@@ -419,3 +419,22 @@ void Buffer::dump() {
     printf("Cache Size: %d\n\n", this->cache.size);
     this->cache.dump();
 }
+
+/* Internal: Returns pin count of a page by Key */
+int32 Buffer::getPinCount(Key key) {
+    Frame *f = cache.ht.find(key);
+    return f ? f->pinCount : 0;
+}
+
+/* Internal: returns total pins across buffer for testing invariants */
+int32 Buffer::getTotalPins() {
+    Frame *itr = this->cache.ll.head->next;
+    int32 count = 0;
+
+    while (itr != this->cache.ll.tail) {
+        count += itr->pinCount;
+        itr = itr->next;
+    }
+
+    return count;
+}

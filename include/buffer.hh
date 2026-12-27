@@ -5,6 +5,8 @@
 #include <page.hh>
 #include <disk.hh>
 
+#include <check.hh>
+
 constexpr int32 HT_SIZE = 100;
 constexpr int32 HT_MODULO = 100;
 
@@ -166,4 +168,64 @@ public:
     Status checkPageId(pid pageid);
 
     void dump();
+    int32 getPinCount(Key key); // for testing
+    int32 getTotalPins();
+};
+
+
+/* PinnedPage() 
+ *
+ * Pages are often pinned and unpinned within the same scope. This ties
+ * the lifecycle of a pin to a friendlier object.
+ */
+class PinnedPage {
+private:
+    Buffer *buffer = nullptr;
+    Key key;
+
+    Page *page = nullptr;
+    Status status;
+public:
+    PinnedPage() = default;
+    PinnedPage(Buffer *buffer, Key key): buffer(buffer), key(key) {
+        CHECK(buffer != nullptr, "PinnedPage received a null pointer");
+
+        this->status = buffer->pinPage(key, &page);
+        if (!this->status.ok()) {
+            this->buffer = nullptr;
+            this->page = nullptr;
+        }
+    }
+    static PinnedPage newPage(Buffer *buffer, pid &pid) {
+        CHECK(buffer != nullptr, "PinnedPage received a null pointer");
+
+        PinnedPage pp;
+        pp.status = buffer->newPageAndPin(pid, &pp.page);
+
+        if (pp.status.ok()) {
+            pp.buffer = buffer;
+            pp.key = Key(pid);
+        }
+        else {
+            pp.page = nullptr;
+        }
+
+        return pp;
+    }
+    void release() {
+        if (this->buffer == nullptr) { return; }
+
+        Status s = buffer->unpinPage(key);
+        CHECK(s.ok(), "PinnedPage: failed to unpin page");
+
+        buffer = nullptr;
+        page = nullptr;
+    }
+    ~PinnedPage() {
+        release();
+    }
+
+    void markDirty() { buffer->markDirty(key); }
+    Status getStatus() { return status; }
+    Page *getPage() { return page; }
 };

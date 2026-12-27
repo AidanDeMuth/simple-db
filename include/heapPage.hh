@@ -66,4 +66,6 @@ public:
     Status insertRecord(const byte *rec, int16 len, int16 &slotNum);
     Status deleteRecord(int16 slotNum);
     Status updateRecord(int16 slotNum, const byte *rec, int16 recLen);
+
+    void dump();
 };

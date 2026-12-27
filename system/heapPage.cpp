@@ -277,3 +277,29 @@ Status HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recLen) {
 
     return Status();
 }
+
+/* Prints formatted heap page contents */
+void HeapPage::dump() {
+    printf("DUMPING HEAP PAGE:\n===================\n");
+    printf("Header: \n"
+        "Page ID: %d\n"
+        "Prev Page ID: %d\n"
+        "Next Page ID: %d\n"
+        "Page Type: %d\n"
+        "Table ID: %d\n"
+        "Free Pointer: %d\n"
+        "Slot Count: %d\n", 
+        page->readPageID(), page->readPrevID(), page->readNextID(), page->readPageType(),
+        page->readTableId(), page->readFreePtr(), page->readSlotCount());
+
+    printf("Printing Slots And Records:\n===================\n");
+    for (int i = 0; i < page->readSlotCount(); i++) {
+        Slot s = readSlot(i);
+        printf("Slot %d: Offset %d Length %d\n", i, s.offset, s.length);
+        byte rec[4096];
+        int16 recLen;
+        readRecord(i, rec, 4096, recLen);
+        rec[recLen] = '\0';
+        printf("Record with length %d: %s\n", recLen, rec);
+    }
+}

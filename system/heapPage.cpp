@@ -128,19 +128,24 @@ void HeapPage::compact() {
  * bytes of the caller's buffer are filled.
  */
 Status HeapPage::readRecord(int16 slotNum, byte *buf, int16 bufLen, int16 &recLen) {
-    CHECK(buf != nullptr, "readRecord: tried to pass a nullptr buffer");
+    CHECK(buf != nullptr, "heapPage: tried to pass a nullptr buffer of length=(%d)", bufLen);
 
     int16 numSlots = page->readSlotCount();
-    if (slotNum >= numSlots || slotNum < 0) { return STATUS(Status::Code::InvalidSlot, "Slot out of bounds"); }
+    if (slotNum >= numSlots || slotNum < 0) { 
+        return STATUS(Status::Code::InvalidSlot, "heapPage: Slot=(%d) out of bounds", slotNum); 
+    }
 
     Slot s = readSlot(slotNum);
-    if (s.length == DEAD_SLOT) { return STATUS(Status::Code::EmptySlot, "Tried to read dead slot"); }
+    if (s.length == DEAD_SLOT) { 
+        return STATUS(Status::Code::EmptySlot, "heapPage: Tried to read dead slot=(%d)", slotNum); 
+    }
 
     recLen = s.length;
 
     // Caller buffer too small
     if (bufLen < s.length) {
-        return STATUS(Status::Code::BufferTooSmall, "Caller buffer too small");
+        return STATUS(Status::Code::BufferTooSmall, "heapPage: Caller buffer of size=(%d) too small for rec len=(%d)", 
+                    bufLen, s.length);
     }
 
     page->readBytes(buf, s.offset, s.length);
@@ -157,12 +162,12 @@ Status HeapPage::readRecord(int16 slotNum, byte *buf, int16 bufLen, int16 &recLe
  * or compacts if the free space allows. Otherwise returns error code.
  */
 Status HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
-    CHECK(rec != nullptr, "Tried to insert null record");
-    CHECK(len >= 0, "Tried to insert non-positive length record");
+    CHECK(rec != nullptr, "heapPage: Tried to insert null record of length=(%d)", len);
+    CHECK(len >= 0, "heapPage: Tried to insert non-positive length=(%d) record", len);
 
     /* Request too large for ANY page */
     if (len > HeapPage::maxRecordSize()) {
-        return STATUS(Status::Code::TooLarge, "Record size too large");
+        return STATUS(Status::Code::TooLarge, "heapPage: Record size=(%d) too large", len);
     }
     
     // TODO - could probably factor this out?
@@ -184,7 +189,9 @@ Status HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
         freePtr = page->readFreePtr();
         page->writeBytes(rec, freePtr, len);
     } 
-    else { return STATUS(Status::Code::NoSpace, "No space found in page"); }
+    else { return STATUS(Status::Code::NoSpace, "No space found in page=(%d) for record length=(%d)", 
+                        page->readPageID(), len); 
+    }
 
     /* Write the new slot */
     slotNum = numSlots;
@@ -207,10 +214,14 @@ Status HeapPage::insertRecord(const byte *rec, int16 len, int16 &slotNum) {
  */
 Status HeapPage::deleteRecord(int16 slotNum) {
     int16 numSlots = page->readSlotCount();
-    if (slotNum >= numSlots || slotNum < 0) { return STATUS(Status::Code::InvalidSlot, "Slot out of bounds"); }
+    if (slotNum >= numSlots || slotNum < 0) { 
+        return STATUS(Status::Code::InvalidSlot, "heapPage: Slot=(%d) out of bounds", slotNum); 
+    }
 
     Slot s = readSlot(slotNum);
-    if (s.length == DEAD_SLOT) { return STATUS(Status::Code::EmptySlot, "Tried to read dead slot"); }
+    if (s.length == DEAD_SLOT) { 
+        return STATUS(Status::Code::EmptySlot, "heapPage: Tried to read dead slot=(%d)", slotNum); 
+    }
 
     markDead(slotNum);
 
@@ -239,12 +250,16 @@ Status HeapPage::deleteRecord(int16 slotNum) {
  * moves the bytes.
  */
 Status HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recLen) {
-    CHECK(rec != nullptr, "Tried to update null record");
-    CHECK(recLen >= 0, "Tried to update non-positive length record");
+    CHECK(rec != nullptr, "heapPage: Tried to update null record of length=(%d)", recLen);
+    CHECK(recLen >= 0, "heapPage:Tried to update non-positive length=(%d) record", recLen);
 
     int16 numSlots = page->readSlotCount();
-    if (slotNum >= numSlots || slotNum < 0) { return STATUS(Status::Code::InvalidSlot, "Slot out of bounds"); }
-    if (isDeadSlot(slotNum)) { return STATUS(Status::Code::EmptySlot, "Tried to read dead slot"); }
+    if (slotNum >= numSlots || slotNum < 0) { 
+        return STATUS(Status::Code::InvalidSlot, "heapPage: Slot=(%d) out of bounds", slotNum); 
+    }
+    if (isDeadSlot(slotNum)) { 
+        return STATUS(Status::Code::EmptySlot, "heapPage: Tried to read dead slot=(%d)", slotNum); 
+    }
 
     Slot s = readSlot(slotNum);
     int16 freePtr = page->readFreePtr();
@@ -255,7 +270,7 @@ Status HeapPage::updateRecord(int16 slotNum, const byte *rec, int16 recLen) {
     }
     else { 
         /* Case 2: New is bigger than existing */
-        if (recLen > getFreeSpace() + s.length) { return STATUS(Status::Code::NoSpace, "No space in page"); }
+        if (recLen > getFreeSpace() + s.length) { return STATUS(Status::Code::NoSpace, "heapPage: No space in page"); }
 
         int16 directSpace = PAGE_SIZE - freePtr - (numSlots * SLOT_SIZE);
 

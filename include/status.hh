@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include <cstdarg>
+
 class Status {
 public:
     /* Error codes for the whole codebase */
@@ -28,7 +30,7 @@ public:
     };
 
     Status() = default; // OK
-    Status(Code c, std::string msg, const char *file, int line, const char *func);
+    Status(Code c, const char *file, int line, const char *func, const char *fmt, ...);
     ~Status();
 
     Status::Code getCode();
@@ -36,11 +38,11 @@ public:
     bool ok();
     void describe();
 
-    Status &addFrame(Code c, std::string msg, const char *file, int line, const char *func);
+    Status &addFrame(Code c, const char *file, int line, const char *func, const char *fmt, ...);
 private:
     std::vector<Frame> frames; /* Error chain. Empty means OK */
 };
 
-/* Creates  */
-#define STATUS(code, msg) Status ((code), (msg), __FILE__, __LINE__, __func__)  
-#define ADD_FRAME(s, code, msg) (s).addFrame((code), (msg), __FILE__, __LINE__, __func__)
+/* Creates */
+#define STATUS(code, ...) Status ((code), __FILE__, __LINE__, __func__, __VA_ARGS__)  
+#define ADD_FRAME(s, code, ...) (s).addFrame((code), __FILE__, __LINE__, __func__, __VA_ARGS__)

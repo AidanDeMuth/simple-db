@@ -1,9 +1,18 @@
 #include <status.hh>
 
-Status::Status(Code code, std::string msg, const char *file, int line, const char *func) {
+std::string vformat(const char *fmt, va_list args) {
+    char buf[256];
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    return buf;
+}
+
+Status::Status(Code code, const char *file, int line, const char *func, const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
     if (code != Status::Code::OK) {
-        frames.push_back({code, msg, file, line, func});
+        frames.push_back({code, vformat(fmt, args), file, line, func});
     }
+    va_end(args);
 }
 Status::~Status() {}
 
@@ -31,7 +40,10 @@ void Status::describe() {
     }
 }
 
-Status &Status::addFrame(Code code, std::string msg, const char *file, int line, const char *func) {
-    frames.push_back({code, msg, file, line, func});
+Status &Status::addFrame(Code code, const char *file, int line, const char *func, const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    frames.push_back({code, vformat(fmt, args), file, line, func});
+    va_end(args);
     return *this;
 }

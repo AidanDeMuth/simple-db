@@ -272,7 +272,9 @@ Status Buffer::makeRoom() {
     /* If the write fails the victim stays cached, so its changes aren't lost */
     if (victim->dirty) {
         Status write = this->disk.writePage(victim->key.pageid, victim->page->getData());
-        if (!write.ok()) { return ADD_FRAME(write, write.getCode(), "Failed to write flush victim"); }
+        if (!write.ok()) { 
+            return ADD_FRAME(write, write.getCode(), "Failed to write dirty victim frame with id %d to disk", victim->key.pageid); 
+        }
         victim->dirty = false;
     }
 
@@ -291,13 +293,13 @@ Status Buffer::newPageAndPin(pid &pageId, Page **outPage) {
     // Before we do anything life threatening, make sure a frame can
     // actually be evicted from the cache because we need to insert the new page
     Status evict = makeRoom();
-    if (!evict.ok()) { return ADD_FRAME(evict, evict.getCode(), "newPage: couldn't free a frame"); }
+    if (!evict.ok()) { return ADD_FRAME(evict, evict.getCode(), "Failed to free a frame in the buffer"); }
 
     /* At this point a frame is free, but this is fine if anything fails */
 
     pid newId;
     Status s = this->disk.allocatePage(&newId);
-    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Failed to fetch new page"); }
+    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Failed to allocated new page"); }
 
     pageId = newId;
 
@@ -322,7 +324,7 @@ Status Buffer::newPageAndPin(pid &pageId, Page **outPage) {
 Status Buffer::pinPage(Key key, Page **outPage) {
     // Validate requested page
     Status check = this->checkPageId(key.pageid);
-    if (!check.ok()) { return check; }
+    if (!check.ok()) { return ADD_FRAME(check, check.getCode(), "Invalid Page id %d", key.pageid); }
     
     // Check cache. If in cache, simply increment pin count
     Frame *search = this->cache.get(key);
@@ -335,14 +337,14 @@ Status Buffer::pinPage(Key key, Page **outPage) {
     // FACTOR OUT
     // Removal should be the last thing we do, so we don't leak in the cache
     Status s = makeRoom();
-    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Couldn't make room in buffer"); }
+    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Failed to free a frame in the buffer"); }
 
     /* It must be in the disk. Fetch from disk */
     Frame *newFrame = new Frame(key);
     Status readStatus = this->disk.readPage(key.pageid, newFrame->page->getData());
     if (!readStatus.ok()) { // Rare, but a disk read can fail so we don't need the frame
         delete newFrame;
-        return STATUS(Status::Code::IOError, "Failed to read page from disk");
+        return STATUS(Status::Code::IOError, "Failed to pin page %d", key.pageid);
     }
 
     /* Only a fully loaded frame goes in the cache, already pinned for the caller */
@@ -370,7 +372,7 @@ void Buffer::markDirty(Key key) {
 Status Buffer::unpinPage(Key key) {
     Frame *search = this->cache.get(key);
     if (!search) { 
-        return STATUS(Status::Code::NotFound, "Cannot find page to unpin"); 
+        return STATUS(Status::Code::NotFound, "Failed to unpin page %d", key.pageid); 
     }
 
     /* maybe this will save me a horrible debug later */
@@ -396,7 +398,10 @@ Status Buffer::flush() {
         if (iterate->dirty) {
             Status write = this->disk.writePage(iterate->key.pageid, iterate->page->getData());
 
-            if (!write.ok()) { return ADD_FRAME(write, Status::Code::IOError, "Failed to flush dirty page"); }
+            if (!write.ok()) { 
+                return ADD_FRAME(write, Status::Code::IOError, "Failed to flush dirty page %d", iterate->key.pageid); 
+            }
+
             iterate->dirty = false;
         }
 
@@ -410,8 +415,8 @@ Status Buffer::flush() {
 Status Buffer::checkPageId(pid pageid) {
     Status s = disk.checkPageId(pageid);
     if (s.ok()) { return Status(); }
-    if (s.is(Status::Code::InvalidPage)) { return ADD_FRAME(s, s.getCode(), "Page ID invalid"); }
-    return STATUS(Status::Code::IOError, "Failed to validate page ID");
+    if (s.is(Status::Code::InvalidPage)) { return ADD_FRAME(s, s.getCode(), "Page ID %d invalid", pageid); }
+    return STATUS(Status::Code::IOError, "Failed to validate page ID %d", pageid);
 }
 
 void Buffer::dump() {

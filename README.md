@@ -1,13 +1,9 @@
 Layers:
 
-Disk
+Disk Page
 
-Buffer
+Buffer built on Disk/Page
 
-Page
+HeapPage built on page 
 
-Heap
-
-HeapPage
-
-Tuple
+HeapFile built on buffer and heapPage

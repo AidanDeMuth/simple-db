@@ -19,7 +19,7 @@ HeapFile::~HeapFile() {};
     /* If this fails, nothing is pinned so we are good :) */
     PinnedPage pp = PinnedPage::newPage(&buffer, pageId);
     Status s = pp.getStatus();
-    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "createHeap: failed to create heap file!"); }
+    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Failed to create heap file with id %d", tableId); }
 
     HeapPage hp(pp.getPage());
     hp.init(pageId, tableId);
@@ -42,22 +42,28 @@ HeapFile::~HeapFile() {};
  * record cannot be found.
  */
 Status HeapFile::readRecord(RID rid, byte *buf, int16 bufLen, int16 &recLen) {
-    CHECK(buf != nullptr, "readRecord: buf is a nullptr");
+    CHECK(buf != nullptr, "heapFile: buf is a nullptr");
 
     PinnedPage pp(&buffer, Key(rid.pageId));
     Status tryPin = pp.getStatus();
-    if (!tryPin.ok()) { return ADD_FRAME(tryPin, Status::Code::NotFound, "readRecord: Failed to pin record"); }
+    if (!tryPin.ok()) { 
+        return ADD_FRAME(tryPin, Status::Code::NotFound, "heapFile: Failed to pin record with RID=(%d, %d)",
+                            rid.pageId, rid.slotNum); 
+    }
 
     // Page must belong to THIS Heap File
     Page *page = pp.getPage();
     HeapPage hp(page);
     if (page->readTableId() != this->tableId || page->readPageType() != P_HEAP) {
-        return STATUS(Status::Code::NotFound, "readRecord: Page doesn't belong to table");
+        return STATUS(Status::Code::NotFound, "heapFile: Page %d doesn't belong to table %d", rid.pageId, tableId);
     }
 
     // Try to extract a record using a HeapPage
     Status hps = hp.readRecord(rid.slotNum, buf, bufLen, recLen);
-    if (!hps.ok()) { return ADD_FRAME(hps, Status::Code::NotFound, "readRecord: Failed to read from heapPage"); }
+    if (!hps.ok()) { 
+        return ADD_FRAME(hps, Status::Code::NotFound, "heapFile: Failed to read RID=(%d, %d)",
+                            rid.pageId, rid.slotNum); 
+    }
 
     return Status();
 }
@@ -70,25 +76,26 @@ Status HeapFile::readRecord(RID rid, byte *buf, int16 bufLen, int16 &recLen) {
  * Links a newly allocated page after the sent one.
  */
 Status HeapFile::allocAndLink(PinnedPage &curr, const byte *rec, int16 len, RID &rid) {
-    CHECK(curr.getPage()->readNextID() == INVALID_PAGE, "allocAndLink: called on a page that isn't the tail");
-    CHECK(curr.getPage()->readTableId() == tableId, "allocAndLink: caller table id doesn't match page");
+    Page *p = curr.getPage();
+    CHECK(p->readNextID() == INVALID_PAGE, "heapFile: called on non-tail page %d", p->readPageID());
+    CHECK(p->readTableId() == tableId, "heapFile: got caller table %d but expected %d", p->readTableId(), tableId);
 
     // Allocate a new page
     pid newId;
     PinnedPage newPage = PinnedPage::newPage(&buffer, newId);
     Status s = newPage.getStatus();
-    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "allocAndLink: failed to pin page"); }
+    if (!s.ok()) { return ADD_FRAME(s, s.getCode(), "Failed to pin new page"); }
 
     // Now have a page- format and insert the record
     HeapPage newHP(newPage.getPage());
     newHP.init(newId, tableId);
 
     int16 newSlot;
-    CHECK(newHP.insertRecord(rec, len, newSlot).ok(), "allocAndLink: Failed to insert record in allocated page");
+    CHECK(newHP.insertRecord(rec, len, newSlot).ok(), "Failed to insert record in new page %d", newId);
 
     // Add to table linked list
-    curr.getPage()->writeNextID(newId);
-    newPage.getPage()->writePrevID(curr.getPage()->readPageID());
+    p->writeNextID(newId);
+    newPage.getPage()->writePrevID(p->readPageID());
     
     curr.markDirty();
     newPage.markDirty();
@@ -108,11 +115,13 @@ Status HeapFile::allocAndLink(PinnedPage &curr, const byte *rec, int16 len, RID 
  * Inserts a record into the heap page
  */
 Status HeapFile::insertRecord(const byte *rec, int16 len, RID &rid) {
-    CHECK(rec != nullptr, "insertRecord: Tried to insert null record");
-    CHECK(len >= 0, "insertRecord: Tried to insert non-positive length record");
+    CHECK(rec != nullptr, "heapFile: Tried to insert null record with caller length %d", len);
+    CHECK(len >= 0, "heapFile: Tried to insert non-positive length %d record", len);
 
     // 1: Record can't fit on ANY page in a heapfile
-    if (len > HeapPage::maxRecordSize()) { return STATUS(Status::Code::TooLarge, "insertRecord: Record too large for heap file"); }
+    if (len > HeapPage::maxRecordSize()) { 
+        return STATUS(Status::Code::TooLarge, "heapFile: Record too large=(%d) for heap file", len); 
+    }
 
     // 2: walk starting page to end looking for a place to insert
     // Later: spacemap
@@ -122,8 +131,8 @@ Status HeapFile::insertRecord(const byte *rec, int16 len, RID &rid) {
         PinnedPage currPage(&buffer, Key(itr));
         Status currPin = currPage.getStatus();
 
-        CHECK(!currPin.is(Status::Code::InvalidPage), "insertRecord: page links outside of table!");
-        if (!currPin.ok()) { return ADD_FRAME(currPin, currPin.getCode(), "insertRecord: failed to insert record"); }
+        CHECK(!currPin.is(Status::Code::InvalidPage), "heapFile: page %d links outside of table %d", itr, tableId);
+        if (!currPin.ok()) { return ADD_FRAME(currPin, currPin.getCode(), "heapFile: failed to insert record in page %d", itr); }
 
         // Try an insert into the current page
         int16 slotNum;
@@ -140,7 +149,7 @@ Status HeapFile::insertRecord(const byte *rec, int16 len, RID &rid) {
         }
         
         if (!insert.is(Status::Code::NoSpace)) {
-            return ADD_FRAME(insert, insert.getCode(), "insertRecord: failed to insert record");
+            return ADD_FRAME(insert, insert.getCode(), "heapFile: failed to insert record to page %d", itr);
         }
 
         // No space at the end of the heap- allocate and extend by a page
@@ -166,24 +175,31 @@ Status HeapFile::deleteRecord(RID rid) {
     Status pinStatus = pp.getStatus();
 
     if (pinStatus.is(Status::Code::InvalidPage)) { 
-        return ADD_FRAME(pinStatus, Status::Code::NotFound, "deleteRecord: Failed to delete record"); 
+        return ADD_FRAME(pinStatus, Status::Code::NotFound, "heapFile: Failed to delete record RID=(%d, %d)",
+                        rid.pageId, rid.slotNum); 
     }
-    else if (!pinStatus.ok()) { return ADD_FRAME(pinStatus, pinStatus.getCode(), "deleteRecord: Failed to delete record"); }
+    else if (!pinStatus.ok()) { 
+        return ADD_FRAME(pinStatus, pinStatus.getCode(), "heapFile: Failed to delete record RID=(%d, %d)",
+                        rid.pageId, rid.slotNum); 
+    }
 
     // Check that we have a matching heap page
     Page *page = pp.getPage();
     if (page->readTableId() != tableId || page->readPageType() != P_HEAP) {
-        return STATUS(Status::Code::NotFound, "deleteRecord: Page does not belong to this heap!");
+        return STATUS(Status::Code::NotFound, "heapFile: Page %d does not belong to table %d",
+                        rid.pageId, tableId);
     }
 
     // Validate slot id
     HeapPage hp(page);
     Status remove = hp.deleteRecord(rid.slotNum);
     if (remove.is(Status::Code::InvalidSlot) || remove.is(Status::Code::EmptySlot)) {
-        return ADD_FRAME(remove, Status::Code::NotFound, "deleteRecord: Failed to delete record");
+        return ADD_FRAME(remove, Status::Code::NotFound, "heapFile: Failed to delete RID=(%d, %d)",
+                            rid.pageId, rid.slotNum);
     }
-    if (!remove.ok()) {
-        return ADD_FRAME(remove, remove.getCode(), "deleteRecord: Failed to delete record");
+    else if (!remove.ok()) {
+        return ADD_FRAME(remove, remove.getCode(), "heapFile: Failed to delete RID=(%d, %d)",
+                            rid.pageId, rid.slotNum);
     }
 
     // Success, so we can mark dirty 
@@ -203,22 +219,25 @@ Status HeapFile::deleteRecord(RID rid) {
  * if it moves pages. Caller should use outRID regardless.
  */
 Status HeapFile::updateRecord(RID rid, const byte *rec, int16 len, RID &outRID) {
-    CHECK(rec != nullptr, "Tried to update with null record");
-    CHECK(len >= 0, "Tried to update non-positive length record");
+    CHECK(rec != nullptr, "heapFile: Tried to update RID=(%d, %d) with null record",
+        rid.pageId, rid.slotNum);
+    CHECK(len >= 0, "heapFile: Tried to update RID=(%d, %d) wit non-positive=(%d) length record", 
+        rid.pageId, rid.slotNum, len);
 
     // Too big for ANY page
     if (len > HeapPage::maxRecordSize()) { 
-        return STATUS(Status::Code::TooLarge, "updateRecord: record too large for any page!"); 
+        return STATUS(Status::Code::TooLarge, "heapFile: record too large=(%d) for any page!", len); 
     }
 
     // First try a same-page update
     PinnedPage old(&buffer, Key(rid.pageId));
     Status s = old.getStatus();
-    if (!s.ok()) { return ADD_FRAME(s, Status::Code::NotFound, "updateRecord: page not found"); }
+    if (!s.ok()) { return ADD_FRAME(s, Status::Code::NotFound, "heapFile: page %d not found in table %d", 
+                    rid.pageId, tableId); }
 
     Page *p = old.getPage();
     if (p->readTableId() != tableId || p->readPageType() != P_HEAP) {
-        return STATUS(Status::Code::NotFound, "updateRecord: RID not in this heap!");
+        return STATUS(Status::Code::NotFound, "heapFile: RID=(%d, %d) not in table %d", rid.pageId, rid.slotNum, tableId);
     }
 
     HeapPage oldHP(p);
@@ -229,22 +248,26 @@ Status HeapFile::updateRecord(RID rid, const byte *rec, int16 len, RID &outRID) 
         return Status();
     }
     else if (trySame.is(Status::Code::InvalidSlot) || trySame.is(Status::Code::EmptySlot)) { 
-        return ADD_FRAME(trySame, Status::Code::NotFound, "updateRecord: Failed to update record"); 
+        return ADD_FRAME(trySame, Status::Code::NotFound, "heapFile: Failed to update RID=(%d, %d)",
+                        rid.pageId, rid.slotNum); 
     }
     else if (!trySame.is(Status::Code::NoSpace)) { 
-        return ADD_FRAME(trySame, trySame.getCode(), "updateRecord: Failed to update record"); 
+        return ADD_FRAME(trySame, trySame.getCode(), "heapFile: Failed to update RID=(%d, %d)",
+                        rid.pageId, rid.slotNum); 
     }
     old.release();
 
     // Page level update can't happen- insert somewhere new instead
     RID newRID;
     Status tryInsert = insertRecord(rec, len, newRID);
-    if (!tryInsert.ok()) { return ADD_FRAME(tryInsert, tryInsert.getCode(), "Failed to update record"); }
+    if (!tryInsert.ok()) { return ADD_FRAME(tryInsert, tryInsert.getCode(), "heapFile: Failed to update RID=(%d, %d)",
+                                            rid.pageId, rid.slotNum); }
 
     // We now have two record copies, so abort if the deletion fails
     PinnedPage del(&buffer, Key(rid.pageId));
     HeapPage delHP(del.getPage());
-    CHECK(delHP.deleteRecord(rid.slotNum).ok(), "Failed to delete original record on update");
+    CHECK(delHP.deleteRecord(rid.slotNum).ok(), "heapFile: Failed to delete original record=(%d, %d) on update",
+            rid.pageId, rid.slotNum);
     del.markDirty();
 
     outRID = newRID;
@@ -294,33 +317,26 @@ Status HeapFile::checkFile(std::set<pid> *pagesOut) {
         Page *p = pp.getPage();
 
         // If we have already seen this page, there's a cycle
-        if (pagesOut->count(itr) > 0) {
-            char line[128];
-            snprintf(line, sizeof(line), "checkFile: Cycle found: page %d found twice", itr);
-            return STATUS(Status::Code::Corrupt, line);
-        }
+        if (pagesOut->count(itr) > 0) { return STATUS(Status::Code::Corrupt, "cycle found: page %d found twice", itr); }
         pagesOut->insert(itr);
 
         numWalked++;
 
         // Start of chain should point back to INVALID_PAGE
         if (itr == this->startPage && p->readPrevID() != INVALID_PAGE) {
-            return STATUS(Status::Code::Corrupt, "checkFile: First page of heap chain prev pointer isn't INVALID_PAGE");
+            return STATUS(Status::Code::Corrupt, "First page=(%d) of heap=(%d) chain prev pointer isn't INVALID_PAGE",
+                            itr, tableId);
         }
 
         // Current page should be a part of THIS heap
         if (p->readPageType() != P_HEAP || p->readTableId() != this->tableId) {
-            char line[256];
-            snprintf(line, sizeof(line), "checkFile: Page id %d expected (page type=%d, tableid=%d) but got (page type=%d, tableid=%d)",
-                        itr, P_HEAP, this->tableId, p->readPageType(), p->readTableId());
-            return STATUS(Status::Code::Corrupt, line);
+            return STATUS(Status::Code::Corrupt, "checkFile: Page id %d expected (page type=%d, tableid=%d) but got (page type=%d, tableid=%d)",
+                            itr, P_HEAP, this->tableId, p->readPageType(), p->readTableId());
         }
 
         // Verify that a page and its predecessor point to each other
         if (p->readPrevID() != prev) {
-            char line[128];
-            snprintf(line, sizeof(line), "checkFile: page %d: prev=%u, expected %u", itr, prev, p->readPrevID());
-            return STATUS(Status::Code::Corrupt, line);
+            return STATUS(Status::Code::Corrupt, "checkFile: page %d: prev=%u, expected %u", itr, prev, p->readPrevID());
         }
 
         prev = itr;

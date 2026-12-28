@@ -1,10 +1,12 @@
 #pragma once
 
-#define CHECK(cond, msg) \
+#define CHECK(cond, ...) \
         do { \
             if (!(cond)) { \
-                fprintf(stderr, "%s:%d: CHECK failed: %s (%s)\n", \
-                        __FILE__, __LINE__, #cond, msg); \
+                fprintf(stderr, "%s %s:%d: CHECK failed: %s (", \
+                        __FILE__, __func__, __LINE__, #cond); \
+                fprintf(stderr, __VA_ARGS__); \
+                fprintf(stderr, ")\n)"); \
                 abort(); \
             } \
         } while (0)  
